@@ -1,0 +1,167 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #EEF2E6;
+    --surface: #FFFFFF;
+    --surface-subtle: #E6ECDC;
+    --surface-hover: #EDF3E3;
+    --border: #D9E2CC;
+    --ink: #0F2A20;
+    --muted: #55615A;
+
+    --forest: #0F3D2E;
+    --forest-ink: #F2F7F3;
+    --forest-muted: #A8C8B9;
+    --forest-border: rgba(255, 255, 255, 0.16);
+
+    --green: #1F9D63;
+    --green-text: #1B6B45;
+
+    --lime: #B8F04A;
+    --lime-ink: #0F2A20;
+    --lime-card: #CDEB7A;
+    --lime-card-ink: #0F2A20;
+    --lime-track: #EEF5DF;
+    --row-selected: #EDF8D4;
+    --dot-muted: #9BA79E;
+
+    --success: #0B6B57;
+    --success-bg: #DDF3EA;
+    --warn: #7A5200;
+    --warn-bg: #FFF1D6;
+    --danger: #A8321A;
+    --danger-bg: #FDE8E4;
+    --info: #1D3F9E;
+    --info-bg: #E3ECFF;
+  }
+
+  .dark {
+    --bg: #0B1712;
+    --surface: #11221B;
+    --surface-subtle: #182D24;
+    --surface-hover: #1D362B;
+    --border: #254135;
+    --ink: #EBF2EC;
+    --muted: #9AB0A4;
+
+    --forest: #174B38;
+    --forest-ink: #F2F7F3;
+    --forest-muted: #B4D4C5;
+    --forest-border: rgba(255, 255, 255, 0.16);
+
+    --green: #2BB673;
+    --green-text: #6CE0A6;
+
+    --lime: #B8F04A;
+    --lime-ink: #0F2A20;
+    --lime-card: #224429;
+    --lime-card-ink: #E6F8BF;
+    --lime-track: rgba(255, 255, 255, 0.16);
+    --row-selected: #1B3829;
+    --dot-muted: #587266;
+
+    --success: #6AE0B5;
+    --success-bg: #12382C;
+    --warn: #F5C76B;
+    --warn-bg: #382A10;
+    --danger: #FF947D;
+    --danger-bg: #3D1B14;
+    --info: #9BB8FF;
+    --info-bg: #16254A;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--bg);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted);
+  }
+}
+
+@layer components {
+  .rhythm-card {
+    @apply bg-surface border border-border rounded-[26px] p-5;
+  }
+  .rhythm-card-hero {
+    @apply bg-forest text-forest-ink rounded-[26px] rounded-bl-[10px] p-5;
+  }
+  .rhythm-card-lime {
+    @apply bg-lime-card text-lime-card-ink rounded-[26px] p-5;
+  }
+
+  .btn-lime {
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+           bg-lime text-lime-ink font-medium text-sm transition-colors
+           hover:brightness-95 disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-forest {
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+           bg-forest text-forest-ink font-medium text-sm transition-colors
+           hover:opacity-90 disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-surface {
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+           bg-surface border border-border text-ink font-medium text-sm transition-colors
+           hover:bg-surface-hover disabled:opacity-50 disabled:pointer-events-none;
+  }
+  .btn-danger-outline {
+    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+           bg-surface border border-border text-status-danger font-medium text-sm transition-colors
+           hover:bg-status-danger-bg disabled:opacity-50 disabled:pointer-events-none;
+  }
+
+  .rhythm-input {
+    @apply w-full min-h-[44px] px-3.5 py-2 rounded-[10px] bg-surface border border-border
+           text-sm text-ink placeholder:text-muted focus:outline-none focus:border-emerald;
+  }
+
+  .pill-badge {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+  }
+  .badge-success {
+    @apply pill-badge bg-status-success-bg text-status-success;
+  }
+  .badge-warn {
+    @apply pill-badge bg-status-warn-bg text-status-warn;
+  }
+  .badge-danger {
+    @apply pill-badge bg-status-danger-bg text-status-danger;
+  }
+  .badge-info {
+    @apply pill-badge bg-status-info-bg text-status-info;
+  }
+  .badge-muted {
+    @apply pill-badge bg-surface-subtle text-muted;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-slow,
+  .animate-spin {
+    animation: none !important;
+  }
+}

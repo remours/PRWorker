@@ -1,0 +1,87 @@
+1
+00:00:00,000 --> 00:00:03,107
+Welcome to Rhythm Studio v1.0.0 —
+
+2
+00:00:03,107 --> 00:00:08,568
+official PR.Social Worker API v1 automation for Instagram.
+
+3
+00:00:09,118 --> 00:00:15,668
+Step 1: Download the release zip or clone github.com/patihrz/rhythm-studio,
+
+4
+00:00:15,668 --> 00:00:18,550
+and compare the SHA-256 checksum.
+
+5
+00:00:19,100 --> 00:00:21,506
+Step 2: Run npm install,
+
+6
+00:00:21,506 --> 00:00:25,416
+copy .env.example to apps/backend/.env,
+
+7
+00:00:25,416 --> 00:00:29,828
+run npm run migrate, and launch npm run dev.
+
+8
+00:00:30,378 --> 00:00:34,338
+Step 3: Open pr.social/worker/key to view your limits
+
+9
+00:00:34,338 --> 00:00:37,626
+and copy your official prsa_ API key safely.
+
+10
+00:00:38,176 --> 00:00:43,145
+Step 4: Open API Manager in Rhythm Studio, paste your API key,
+
+11
+00:00:43,145 --> 00:00:45,068
+disable Mock Mode, save,
+
+12
+00:00:45,068 --> 00:00:47,392
+and run Test Live Connection.
+
+13
+00:00:47,942 --> 00:00:52,142
+Step 5: Under IG Accounts, link up to 500 Instagram handles
+
+14
+00:00:52,142 --> 00:00:56,414
+and sign in via Browser Login or Import Cookies until Ready.
+
+15
+00:00:56,964 --> 00:01:00,287
+Step 6: Open Services and click Sync Services
+
+16
+00:01:00,287 --> 00:01:04,644
+to load live Instagram Follow and Like jobs from PR.Social.
+
+17
+00:01:05,194 --> 00:01:10,701
+Step 7: Configure hourly and daily safety caps and pacing delays in Worker & Quotas,
+
+18
+00:01:10,701 --> 00:01:12,274
+then click Start worker.
+
+19
+00:01:12,824 --> 00:01:16,702
+Step 8: Monitor your first orders executing and settling
+
+20
+00:01:16,702 --> 00:01:18,848
+under API Orders and Dashboard.
+
+21
+00:01:19,398 --> 00:01:23,372
+You are ready! Toggle Light or Dark Forest theme in Settings
+
+22
+00:01:23,372 --> 00:01:26,286
+and export secret-redacted CSV logs anytime.

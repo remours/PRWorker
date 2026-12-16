@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rhythm Companion</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-container">
+    <header class="popup-header">
+      <div class="logo-group">
+        <img src="icons/icon128.png" alt="Rhythm Studio" class="logo-img" />
+        <div>
+          <h1 class="logo-title">Rhythm Companion</h1>
+          <span class="logo-sub">Rhythm Studio · v1.0</span>
+        </div>
+      </div>
+      <div id="connectionPill" class="status-pill offline">
+        <span class="pill-dot"></span>
+        <span id="connectionText">Offline</span>
+      </div>
+    </header>
+
+    <div class="status-card">
+      <div class="status-row">
+        <span class="row-label">Backend Host</span>
+        <span id="backendHostText" class="row-val font-mono">localhost:3000</span>
+      </div>
+      <div class="status-row">
+        <span class="row-label">IG Session</span>
+        <span id="igUserText" class="row-val font-mono">-</span>
+      </div>
+      <div class="status-row">
+        <span class="row-label">Worker State</span>
+        <span id="workerStateText" class="row-val text-green">Ready</span>
+      </div>
+      <div class="status-row">
+        <span class="row-label">Tasks Executed</span>
+        <span id="tasksCountText" class="row-val font-mono">0</span>
+      </div>
+      <div class="status-row">
+        <span class="row-label">Active Slot</span>
+        <span id="activeSlotText" class="row-val text-muted">Idle</span>
+      </div>
+    </div>
+
+    <div class="button-group">
+      <button id="pauseToggleBtn" class="btn btn-secondary">
+        <span id="pauseBtnIcon">⏸</span>
+        <span id="pauseBtnText">Pause</span>
+      </button>
+
+      <button id="pingBtn" class="btn btn-secondary">
+        <span>🔄</span>
+        <span>Ping Backend</span>
+      </button>
+    </div>
+
+    <div class="settings-section">
+      <button id="toggleSettingsBtn" class="settings-toggle">
+        <span>⚙ Settings & IG Account</span>
+        <span id="settingsArrow">▼</span>
+      </button>
+
+      <div id="settingsPanel" class="settings-panel hidden">
+        <div class="form-group">
+          <label for="backendUrlInput">Backend API URL</label>
+          <input id="backendUrlInput" type="url" value="http://localhost:3000" />
+        </div>
+
+        <div class="form-group">
+          <label for="igUsernameInput">Active IG Username (optional override)</label>
+          <input id="igUsernameInput" type="text" placeholder="@username_ig" />
+        </div>
+
+        <div class="form-group">
+          <label for="localTokenInput">Local Auth Token</label>
+          <input id="localTokenInput" type="password" placeholder="Matching LOCAL_AUTH_TOKEN" />
+        </div>
+
+        <button id="saveSettingsBtn" class="btn btn-primary full-width">
+          Save Settings
+        </button>
+      </div>
+    </div>
+
+    <footer class="popup-footer">
+      <span>🛡 Hybrid Extension + PR.Social Official API</span>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

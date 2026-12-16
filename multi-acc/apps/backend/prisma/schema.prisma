@@ -1,0 +1,192 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums (SQLite uses String) ──────────────────────────────
+
+// ── Models ──────────────────────────────────────────────────
+
+model Account {
+  id               String    @id @default(cuid())
+  username         String    @unique
+  platform         String    @default("instagram")
+  status           String    @default("ACTIVE") // AccountStatus enum
+  verified         Boolean   @default(false)
+  remoteId         Int?
+  remoteStatus     String    @default("unlinked") // active | unlinked | banned
+  checkStatus      String    @default("none") // none | pending | passed | failed | skipped
+  checkReason      String?
+  confirmState     String    @default("none") // none | waiting | checking | failed | confirmed
+  confirmHow       String? // like_task | post
+  confirmPostUrl   String?
+  confirmUntil     DateTime?
+  sessionStatus    String    @default("not_logged_in") // not_logged_in | logged_in | checkpoint | expired | login_in_progress
+  cooldownUntil    DateTime?
+  cooldownReason   String?
+  followers        Int?
+  posts            Int?
+  tasksCompleted   Int       @default(0)
+  lastTaskAt       DateTime?
+  serverLimitsJson String? // JSON snapshot of PR.Social /accounts/limits
+  metadata         String? // JSON string
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  tasks      Task[]
+  actionLogs AccountActionLog[]
+
+  @@index([status])
+  @@index([platform])
+  @@index([remoteStatus])
+  @@index([sessionStatus])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  remoteServiceId Int?     @unique
+  name            String   @unique
+  slug            String   @unique
+  platform        String   @default("instagram")
+  action          String   @default("follow")
+  reward          Float    @default(0)
+  available       Int      @default(0)
+  delaySeconds    Int      @default(5)
+  description     String?
+  enabled         Boolean  @default(false)
+  metadata        String? // JSON string
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tasks Task[]
+
+  @@index([platform, action])
+}
+
+model Task {
+  id              String    @id @default(cuid())
+  serviceId       String?
+  accountId       String?
+  externalOrderId Int?
+  platform        String    @default("instagram")
+  action          String    @default("follow") // follow | like | confirm_post
+  targetUrl       String?
+  assignedAccount String?
+  reward          Float     @default(0)
+  expiresAt       DateTime?
+  reportStatus    String    @default("pending") // pending | settled | on_check | ignored | cancelled | error
+  sourceMode      String    @default("batch") // batch | single | manual
+  status          String    @default("PENDING") // TaskStatus enum
+  priority        Int       @default(0)
+  payload         String // JSON string
+  result          String? // JSON string
+  errorMsg        String?
+  retryCount      Int       @default(0)
+  maxRetries      Int       @default(2)
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  account    Account?        @relation(fields: [accountId], references: [id])
+  service    Service?        @relation(fields: [serviceId], references: [id])
+  executions TaskExecution[]
+
+  @@index([status])
+  @@index([priority])
+  @@index([accountId])
+  @@index([serviceId])
+  @@index([externalOrderId])
+  @@index([reportStatus])
+  @@index([assignedAccount])
+  @@index([createdAt])
+}
+
+model TaskExecution {
+  id        String    @id @default(cuid())
+  taskId    String
+  status    String // TaskStatus enum
+  startedAt DateTime
+  endedAt   DateTime?
+  log       String?
+  createdAt DateTime  @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model AccountActionLog {
+  id           String   @id @default(cuid())
+  accountId    String?
+  username     String
+  action       String // follow | like | confirm_post
+  targetUrl    String?
+  reward       Float    @default(0)
+  outcome      String // followed | liked | already | rate_limited | broken_link | failed
+  reportStatus String? // settled | on_check | ignored | cancelled
+  createdAt    DateTime @default(now())
+
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([username, action, createdAt])
+  @@index([createdAt])
+}
+
+model Worker {
+  id          String    @id @default(cuid())
+  state       String    @default("IDLE") // WorkerState enum
+  concurrency Int       @default(1)
+  startedAt   DateTime?
+  stoppedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model BrowserSession {
+  id          String    @id @default(cuid())
+  extensionId String?
+  status      String    @default("disconnected")
+  connectedAt DateTime?
+  metadata    String? // JSON string
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ApiConfiguration {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  baseUrl   String
+  token     String // stored server-side only; never sent to frontend
+  enabled   Boolean  @default(false)
+  metadata  String? // JSON string
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  level     String   @default("INFO") // LogLevel enum
+  source    String
+  message   String
+  metadata  String? // JSON string
+  createdAt DateTime @default(now())
+
+  @@index([level])
+  @@index([source])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

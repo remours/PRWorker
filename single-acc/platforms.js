@@ -1,0 +1,702 @@
+// Aksi tiap platform (IG, TikTok, X) menggunakan 1 fungsi self-contained per platform
+// agar chrome.scripting.executeScript({ func: PLATFORM_ACTIONS[net], args: [op, ...args] })
+// tetap stateless tanpa menduplikasi helper di setiap aksi.
+
+async function igPage(op, ...args) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const rect = el => el.getBoundingClientRect();
+  const norm = s => String(s || '').normalize('NFC').replace(/\uFE0F/g, '').replace(/\s+/g, '');
+  const body = () => document.body?.innerText || '';
+
+  const LIMIT_RX = /try again later|we limit how often|action blocked|coba lagi nanti|tindakan diblokir|kami membatasi/i;
+  const GONE_RX = /(sorry,\s*this\s*page\s*isn['\u2019]?t\s*available|the\s*link\s*you\s*followed\s*may\s*be\s*broken|page\s*may\s*have\s*been\s*removed|profile\s*isn['\u2019]?t\s*available|post\s*isn['\u2019]?t\s*available|content\s*isn['\u2019]?t\s*available|restricted\s*profile|age-?restricted|you\s*must\s*be\s*\d+\s*years\s*old|user\s*not\s*found|maaf,?\s*halaman\s*ini\s*tidak\s*tersedia|tautan\s*yang\s*anda\s*ikuti\s*mungkin\s*rusak|halaman\s*mungkin\s*telah\s*dihapus|konten\s*(?:ini\s*)?tidak\s*tersedia|pengguna\s*tidak\s*ditemukan|profil\s*dibatasi)/i;
+  const PRIVATE_RX = /this\s*account\s*is\s*private|akun\s*ini\s*bersifat\s*pribadi|sorry,\s*this\s*page\s*isn['\u2019]?t\s*available|post\s*isn['\u2019]?t\s*available/i;
+  const ANY_BTN = /^(follow|follow back|following|requested|ikuti|ikuti balik|mengikuti|diminta)$/i;
+  const FOLLOW_RX = /^(follow|follow back|ikuti|ikuti balik)$/i;
+  const DONE_RX = /^(following|requested|mengikuti|diminta)$/i;
+  const LIKE_SEL = 'svg[aria-label="Like" i], svg[aria-label="Suka" i]';
+  const UNLIKE_SEL = 'svg[aria-label="Unlike" i], svg[aria-label="Batal Suka" i]';
+  const COMMENT_SEL = 'svg[aria-label="Comment" i], svg[aria-label="Komentar" i]';
+  const INPUT_SEL = 'input[placeholder*="comment" i], input[placeholder*="komentar" i], textarea[placeholder*="comment" i], textarea[placeholder*="komentar" i]';
+
+  const isLimit = () => LIMIT_RX.test(all('[role="dialog"], [role="alertdialog"], [aria-modal="true"]').map(d => (d.innerText || '') + ' ' + (d.textContent || '')).join(' '));
+  const outDlg = s => !s.closest('div[role="dialog"]');
+  const findBtn = rx => all('button, [role="button"]', document.querySelector('main') || document.body)
+    .filter(b => { const r = rect(b); return rx.test(txt(b)) && r.width > 0 && r.height > 0 && r.top >= 0 && r.top < 750; })
+    .sort((a, b) => rect(a).top - rect(b).top)[0] || null;
+
+  const ops = {
+    ready() {
+      if (isLimit()) return 'limit';
+      if (findBtn(ANY_BTN) || document.querySelector(`${LIKE_SEL}, ${UNLIKE_SEL}, ${COMMENT_SEL}`)) return 'ready';
+      return GONE_RX.test(body()) ? 'invalid' : null;
+    },
+
+    async follow() {
+      if (isLimit()) return 'rate_limited';
+      const btn = findBtn(FOLLOW_RX);
+      if (!btn) return findBtn(DONE_RX) ? 'already' : 'button_not_found';
+      btn.click();
+      let okAt = 0;
+      for (let i = 0; i < 35; i++) {
+        await sleep(300);
+        if (isLimit()) return 'rate_limited';
+        if (findBtn(DONE_RX)) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 1200) return 'followed';
+        }
+      }
+      return findBtn(DONE_RX) ? 'followed' : 'follow_unconfirmed';
+    },
+
+    async like() {
+      if (isLimit()) return 'rate_limited';
+      const getRow = () => {
+        for (const s of all(COMMENT_SEL).filter(outDlg)) {
+          let row = (s.closest('button, [role="button"]') || s.parentElement)?.parentElement;
+          for (let i = 0; i < 3 && row; i++, row = row.parentElement) {
+            if (row.querySelector(`${LIKE_SEL}, ${UNLIKE_SEL}`)) return row;
+          }
+        }
+        return null;
+      };
+      const isLiked = () => {
+        const row = getRow();
+        if (row) return !!row.querySelector(UNLIKE_SEL);
+        return all(UNLIKE_SEL).some(s => outDlg(s) && rect(s).width >= 20);
+      };
+      if (isLiked()) return 'already';
+
+      let target = null;
+      for (const end = Date.now() + 8000; !target && Date.now() < end;) {
+        if (isLiked()) return 'already';
+        const svg = getRow()?.querySelector(LIKE_SEL) || all(LIKE_SEL).find(s => outDlg(s) && rect(s).width >= 20);
+        target = svg ? (svg.closest('button, [role="button"]') || svg.parentElement || svg) : null;
+        if (!target) await sleep(350);
+      }
+      if (!target) return PRIVATE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+      await sleep(350);
+      ['mouseover', 'mousedown', 'mouseup', 'click'].forEach(ev => target.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true })));
+      if (typeof target.click === 'function') target.click();
+      await sleep(1500);
+      if (isLimit()) return 'rate_limited';
+      return isLiked() ? 'liked' : 'liked_unconfirmed';
+    },
+
+    async comment(text) {
+      if (isLimit()) return 'rate_limited';
+      if (!text) return 'no_comment_text';
+      const findDlg = () => all('div[role="dialog"]').find(d => d.querySelector(`${INPUT_SEL}, div[role="textbox"][contenteditable="true"]`)) || null;
+      const inline = () => document.querySelector(INPUT_SEL);
+      const wrap = el => el.closest('article, main, section') || document.body;
+
+      let dlg = findDlg();
+      if (!dlg && inline()) dlg = wrap(inline());
+      if (!dlg) {
+        const cSvg = all(COMMENT_SEL).find(outDlg);
+        (cSvg?.closest('[role="button"], button') || cSvg?.parentElement)?.click();
+        for (const end = Date.now() + 7000; !dlg && Date.now() < end;) { await sleep(300); dlg = findDlg(); }
+        if (!dlg && inline()) dlg = wrap(inline());
+      }
+      if (!dlg) return PRIVATE_RX.test(body()) ? 'invalid_link' : 'comment_dialog_not_found';
+
+      const inp = dlg.querySelector(`${INPUT_SEL}, div[role="textbox"][contenteditable="true"]`);
+      if (!inp) return 'textarea_not_found';
+      inp.focus(); inp.click();
+      await sleep(200);
+      if (inp.tagName === 'INPUT' || inp.tagName === 'TEXTAREA') {
+        const proto = inp.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        if (setter) setter.call(inp, text); else inp.value = text;
+        inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+      } else {
+        document.execCommand('insertText', false, text);
+      }
+      await sleep(500);
+      const scope = inp.closest('form') || inp.parentElement?.parentElement || dlg;
+      const postBtn = [...all('[role="button"], button', scope), ...all('[role="button"], button', dlg)]
+        .find(b => !b.hasAttribute('aria-haspopup') && /^(post|kirim|posting)$/i.test(txt(b)));
+      if (postBtn && !postBtn.disabled) postBtn.click();
+      else inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+
+      const want = norm(text);
+      for (const end = Date.now() + 9000; Date.now() < end;) {
+        await sleep(350);
+        if (isLimit()) return 'rate_limited';
+        if (norm(dlg.innerText || '').includes(want)) return 'commented';
+      }
+      return 'comment_unconfirmed';
+    }
+  };
+
+  try { return await ops[op](...args); }
+  catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
+}
+
+async function ttPage(op, ...args) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const rect = el => el.getBoundingClientRect();
+  const norm = s => String(s || '').normalize('NFC').replace(/[\s\uFE0F]/g, '');
+  const body = () => document.body?.innerText || '';
+
+  const CAPTCHA = '#captcha-verify-container-main-page, [id*="captcha_verify"], .secsdk-captcha-wrapper';
+  const FOLLOW_SEL = '[data-e2e="follow-button"], [data-e2e="user-follow"], [data-e2e="browse-follow"]';
+  const ANY_BTN = /^(follow|follow back|following|friends|requested|ikuti|ikuti balik|mengikuti|teman|diminta)$/i;
+  const DONE_RX = /^(following|friends|requested|mengikuti|teman|diminta)$/i;
+  const GONE_RX = /(video\s*isn['\u2019]?t\s*available|this\s*video\s*is\s*currently\s*unavailable|video\s*(?:is\s*)?unavailable|couldn['\u2019]?t\s*find\s*this\s*(?:account|video|page)|account\s*not\s*found|user\s*not\s*found|page\s*not\s*(?:available|found)|this\s*video\s*is\s*private|content\s*isn['\u2019]?t\s*available|not\s*available\s*in\s*your\s*country|age-?restricted|account\s*(?:was|has\s*been)\s*banned|video\s*tidak\s*tersedia|akun\s*tidak\s*ditemukan|tidak\s*dapat\s*menemukan\s*(?:akun|video|halaman)\s*ini|halaman\s*tidak\s*tersedia|video\s*ini\s*bersifat\s*pribadi|akun\s*(?:ini\s*)?diblokir)/i;
+  const isBlocked = () => { const c = document.querySelector(CAPTCHA); return !!(c && c.offsetParent !== null); };
+  const btnTxt = b => (b?.innerText || '').trim();
+
+  const ops = {
+    ready() {
+      if (isBlocked()) return 'limit';
+      if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"]`)) return 'ready';
+      if (all('button').some(b => ANY_BTN.test(btnTxt(b)))) return 'ready';
+      return GONE_RX.test(body()) ? 'invalid' : null;
+    },
+
+    async follow() {
+      if (isBlocked()) return 'rate_limited';
+      const getBtn = () => document.querySelector(FOLLOW_SEL)
+        || all('button').find(b => { const r = rect(b); return r.width > 0 && r.height > 0 && r.top >= 0 && r.top <= 700 && ANY_BTN.test(btnTxt(b)); });
+      const btn = getBtn();
+      if (!btn) return 'button_not_found';
+      if (DONE_RX.test(btnTxt(btn))) return 'already';
+      btn.click();
+      let okAt = 0;
+      for (let i = 0; i < 25; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        if (DONE_RX.test(btnTxt(getBtn()))) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 1200) return 'followed';
+        }
+      }
+      return 'follow_unconfirmed';
+    },
+
+    async like() {
+      if (isBlocked()) return 'rate_limited';
+      let target = null;
+      for (const end = Date.now() + 8000; !target && Date.now() < end;) {
+        target = all('[data-e2e="like-icon"], [data-e2e="browse-like-icon"], button[aria-label*="like" i], button[aria-label*="suka" i]')
+          .find(el => !el.closest('[data-e2e="comment-list"]')) || null;
+        if (!target) await sleep(350);
+      }
+      if (!target) return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
+      const btn = target.closest('button') || target;
+      if (btn.getAttribute('aria-pressed') === 'true') return 'already';
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(ev => target.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window })));
+      if (typeof target.click === 'function') target.click();
+      for (let i = 0; i < 10; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        if (btn.getAttribute('aria-pressed') === 'true') return 'liked';
+      }
+      return 'liked_unconfirmed';
+    },
+
+    async comment(text) {
+      if (!text) return 'no_comment_text';
+      if (isBlocked()) return 'rate_limited';
+      const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+      const INP_SEL = '[data-e2e="comment-input"] div[contenteditable="true"], [data-e2e="comment-input"] [role="textbox"], [data-e2e="comment-input"] [contenteditable="true"], div[class*="DivCommentInput"] div[contenteditable="true"], [contenteditable="true"][aria-label*="comment" i], [contenteditable="true"][aria-label*="komentar" i]';
+      const findInp = () => all(INP_SEL).find(isVis) || null;
+      const PLACEHOLDER_RX = /^(?:add\s*comment|tambahkan\s*komentar|tambah\s*komentar)\.?\.?\.?$/i;
+      const boxVal = el => {
+        const t = (el?.innerText || el?.textContent || '').trim();
+        return PLACEHOLDER_RX.test(t) ? '' : t;
+      };
+
+      let box = findInp();
+      if (!box) {
+        const icon = all('[data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], button[aria-label*="comment" i], button[aria-label*="komentar" i]').find(isVis);
+        (icon?.closest('button') || icon)?.click();
+        for (const end = Date.now() + 6000; !box && Date.now() < end;) { await sleep(300); box = findInp(); }
+      }
+      if (!box) return GONE_RX.test(body()) ? 'invalid_link' : 'textarea_not_found';
+
+      box.focus(); box.click();
+      await sleep(350);
+      document.execCommand('selectAll', false, null);
+      document.execCommand('insertText', false, text);
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+      await sleep(300);
+
+      const want = norm(text);
+      if (!norm(boxVal(box)).includes(want.slice(0, Math.min(want.length, 10)))) {
+        try {
+          const dt = new DataTransfer();
+          dt.setData('text/plain', text);
+          box.focus();
+          box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+          await sleep(300);
+        } catch {}
+      }
+      await sleep(450);
+
+      const postBtn = all('[data-e2e="comment-post"]').find(isVis)
+        || all('button, div[role="button"]').find(el => isVis(el) && /^(post|kirim|posting)$/i.test((el.textContent || '').trim()));
+      if (!postBtn) return 'post_button_not_found';
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(ev => postBtn.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window })));
+      if (typeof postBtn.click === 'function') postBtn.click();
+
+      for (const end = Date.now() + 7000; Date.now() < end;) {
+        await sleep(350);
+        if (isBlocked()) return 'rate_limited';
+        const listTxt = document.querySelector('[data-e2e="comment-list"]')?.innerText || '';
+        if (want && norm(listTxt).includes(want)) { await sleep(800); return 'commented'; }
+        const cur = findInp();
+        if (cur && norm(boxVal(cur)) === '') { await sleep(800); return 'commented'; }
+      }
+      return 'comment_unconfirmed';
+    }
+  };
+
+  try { return await ops[op](...args); }
+  catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
+}
+
+async function xPage(op, ...args) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const rect = el => el.getBoundingClientRect();
+  const norm = s => String(s || '').normalize('NFC').replace(/[\s\uFE0F]/g, '');
+
+  const TOAST_RX = /rate limit|try again later|automated|coba lagi nanti|batas/i;
+  const FOLLOW_TOAST_RX = /unable to follow|rate limit|try again later|automated|coba lagi nanti|tidak dapat mengikuti|batas/i;
+  const SENSITIVE_RX = /content\s*warning|sensitive\s*content|adult\s*content|potentially\s*sensitive|peringatan\s*konten|konten\s*sensitif/i;
+  const GONE_RX = /(this\s*post\s*is\s*from\s*a\s*suspended\s*account|this\s*tweet\s*is\s*from\s*a\s*suspended\s*account|this\s*account\s*doesn['\u2019]?t\s*exist|hmm\.{0,3}\s*this\s*page\s*doesn['\u2019]?t\s*exist|this\s*(?:post|tweet)\s*was\s*deleted|(?:post|tweet)\s*is\s*unavailable|account\s*(?:is\s*)?suspended|account\s*withheld|(?:post|tweet)\s*withheld|violated\s*the\s*x\s*rules|you['\u2019]?re\s*unable\s*to\s*view\s*this\s*post|something\s*went\s*wrong|akun\s*ini\s*tidak\s*ada|halaman\s*ini\s*tidak\s*ada|postingan\s*ini\s*telah\s*dihapus|akun\s*ditangguhkan|postingan\s*ini\s*berasal\s*dari\s*akun\s*yang\s*ditangguhkan)/i;
+  const FOLLOW_SEL = '[data-testid="placementTracking"] button[data-testid$="-follow"], [data-testid="placementTracking"] button[data-testid$="-unfollow"], [data-testid="placementTracking"] [role="button"][data-testid$="-follow"], [data-testid="placementTracking"] [role="button"][data-testid$="-unfollow"]';
+  const FOLLOW_STATE = /^(follow|follow back|following|requested|pending|ikuti|ikuti balik|mengikuti|diminta|tertunda)$/i;
+  const FOLLOW_DONE = /^(following|requested|pending|mengikuti|diminta|tertunda)$/i;
+  const COUNT = '(?:[\\d.,\\s]+[kmb]?\\s*(?:likes?|suka)\\.\\s*)?';
+  const LIKED_ARIA = new RegExp(`^${COUNT}(?:liked|unlike|disukai|batal\\s*suka)$`, 'i');
+  const LIKE_ARIA = new RegExp(`^${COUNT}(?:like|suka)$`, 'i');
+
+  const col = () => document.querySelector('[data-testid="primaryColumn"]') || document.querySelector('main') || document.body;
+  const accessWall = () => /\/account\/access|\/i\/flow\/login/i.test(location.pathname)
+    || !!document.querySelector('iframe[src*="arkose"], iframe[src*="challenge"]');
+  const isBlocked = (toast = TOAST_RX) => accessWall()
+    || all('[role="dialog"]').some(d => /sign in to x|log in to x|create your account/i.test(d.innerText || ''))
+    || all('[data-testid="toast"], [role="alert"]').some(t => toast.test(t.innerText || ''));
+
+  const humanClick = el => {
+    if (!el) return;
+    const r = rect(el);
+    const o = { bubbles: true, cancelable: true, view: window, clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) };
+    try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+    ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+    if (typeof el.click === 'function') el.click();
+    else el.dispatchEvent(new MouseEvent('click', o));
+  };
+  const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+  const findProfileFollow = () => {
+    const c = col();
+    const notCell = b => isVis(b) && !b.closest('[data-testid="UserCell"], aside');
+    return all(`${FOLLOW_SEL}, [data-testid$="-follow"], [data-testid$="-unfollow"], [data-testid$="-cancel"]`, c).find(notCell)
+      || all('button, [role="button"]', c).find(b => {
+        if (!notCell(b)) return false;
+        const r = rect(b);
+        return r.top >= 0 && r.top <= 700 && FOLLOW_STATE.test(txt(b));
+      })
+      || null;
+  };
+  const revealSensitive = async () => {
+    const c = col();
+    if (!SENSITIVE_RX.test(c.innerText || '')) return;
+    const b = all('button, [role="button"]', c).find(el => /^(?:show|view|yes,?\s*view\s*profile|tampilkan|lihat|ya,?\s*lihat\s*profil)$/i.test(txt(el)));
+    if (b) { humanClick(b); await sleep(650); }
+  };
+
+  const ops = {
+    ready() {
+      if (accessWall()) return 'limit';
+      const c = col();
+      const hasTweet = !!c.querySelector('article[data-testid="tweet"]');
+      const hasFollow = !!findProfileFollow();
+      const hasAction = hasTweet || hasFollow || !!c.querySelector('button[data-testid="like"], button[data-testid="unlike"], button[data-testid="reply"], [data-testid="UserName"], [data-testid="UserProfileHeader_Items"]');
+      if (GONE_RX.test(c.innerText || '') && !hasTweet && !hasFollow) return 'invalid';
+      if (hasAction || SENSITIVE_RX.test(c.innerText || '')) return 'ready';
+      if (/these\s*posts\s*are\s*protected|this\s*account['\u2019]?s\s*posts\s*are\s*protected/i.test(c.innerText || '') && !hasTweet && !hasFollow) return 'invalid';
+      return null;
+    },
+
+    async follow() {
+      if (isBlocked(FOLLOW_TOAST_RX)) return 'rate_limited';
+      await revealSensitive();
+      const isDone = b => !!b && (/(?:-unfollow|-cancel)$/i.test(b.getAttribute('data-testid') || '') || FOLLOW_DONE.test(txt(b)));
+
+      let btn = null;
+      for (const end = Date.now() + 8000; !btn && Date.now() < end;) {
+        if (isBlocked(FOLLOW_TOAST_RX)) return 'rate_limited';
+        btn = findProfileFollow();
+        if (!btn) await sleep(350);
+      }
+      if (!btn) return GONE_RX.test(col().innerText || '') ? 'invalid_link' : 'button_not_found';
+      if (isDone(btn)) return 'already';
+      btn.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      await sleep(300);
+      humanClick(btn);
+      let okAt = 0;
+      for (let i = 0; i < 20; i++) {
+        await sleep(300);
+        if (isBlocked(FOLLOW_TOAST_RX)) return 'rate_limited';
+        if (isDone(findProfileFollow())) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 1400) return 'followed';
+        } else okAt = 0;
+      }
+      return 'follow_unconfirmed';
+    },
+
+    async like() {
+      if (isBlocked()) return 'rate_limited';
+      await revealSensitive();
+      const art = () => document.querySelector('article[data-testid="tweet"][tabindex="-1"]') || document.querySelector('article[data-testid="tweet"]');
+      const aria = el => (el?.getAttribute('aria-label') || '').trim();
+      const byTid = id => {
+        const s = `button[data-testid="${id}"], [role="button"][data-testid="${id}"], [data-testid="${id}"]`;
+        return art()?.querySelector(s) || document.querySelector(s);
+      };
+      const ariaBtns = () => all('button[aria-label], [role="button"][aria-label]', art() || document);
+      const getLike = () => {
+        const found = byTid('like') || ariaBtns().find(el => LIKE_ARIA.test(aria(el)));
+        if (found) return found;
+        const grp = art()?.querySelector('[role="group"]');
+        const g = grp ? all('button, [role="button"]', grp) : [];
+        return g.length >= 4 && !LIKED_ARIA.test(aria(g[2])) && !/reply|repost|retweet|bookmark|share|balas|markah|bagikan/i.test(aria(g[2])) ? g[2] : null;
+      };
+      const getUnlike = () => byTid('unlike') || ariaBtns().find(el => LIKED_ARIA.test(aria(el))) || null;
+
+      let btn = null;
+      for (const end = Date.now() + 8000; !btn && Date.now() < end;) {
+        if (isBlocked()) return 'rate_limited';
+        if (!getLike() && getUnlike()) return 'already';
+        btn = getLike();
+        if (!btn) await sleep(350);
+      }
+      if (!btn) {
+        if (getUnlike()) return 'already';
+        const grp = art()?.querySelector('[role="group"]');
+        return `button_not_found(art=${!!art()},grp=${grp ? all('button,[role="button"]', grp).length : 0})`;
+      }
+      btn.scrollIntoView({ behavior: 'instant', block: 'center' });
+      await sleep(300);
+      if (rect(btn).bottom > innerHeight - 20) { window.scrollBy(0, 260); await sleep(250); }
+      humanClick(getLike() || btn);
+      for (let i = 0; i < 16; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        if (getUnlike()) return 'liked';
+        if (i === 7) {
+          const retry = getLike();
+          if (retry) { retry.scrollIntoView({ behavior: 'instant', block: 'center' }); await sleep(150); humanClick(retry); }
+        }
+      }
+      return 'liked_unconfirmed';
+    },
+
+    async comment(text, isRepost = false) {
+      if (isBlocked()) return 'rate_limited';
+      await revealSensitive();
+
+      if (isRepost) {
+        const art = () => document.querySelector('article[data-testid="tweet"][tabindex="-1"]') || document.querySelector('article[data-testid="tweet"]');
+        const byTid = id => {
+          const s = `button[data-testid="${id}"], [role="button"][data-testid="${id}"], [data-testid="${id}"]`;
+          return art()?.querySelector(s) || document.querySelector(s);
+        };
+        let rt = null;
+        for (const end = Date.now() + 7000; !rt && Date.now() < end;) {
+          if (isBlocked()) return 'rate_limited';
+          if (!byTid('retweet') && byTid('unretweet')) return 'already';
+          rt = byTid('retweet');
+          if (!rt) await sleep(350);
+        }
+        if (!rt) return byTid('unretweet') ? 'already' : 'repost_button_not_found';
+        rt.scrollIntoView({ behavior: 'instant', block: 'center' });
+        await sleep(300);
+        if (rect(rt).bottom > innerHeight - 20) { window.scrollBy(0, 260); await sleep(250); }
+        humanClick(byTid('retweet') || rt);
+        let confirm = null;
+        for (const end = Date.now() + 4000; !confirm && Date.now() < end;) { await sleep(250); confirm = document.querySelector('[data-testid="retweetConfirm"]'); }
+        if (!confirm) return 'repost_confirm_not_found';
+        humanClick(confirm);
+        for (let i = 0; i < 15; i++) {
+          await sleep(300);
+          if (isBlocked()) return 'rate_limited';
+          if (byTid('unretweet')) return 'commented';
+        }
+        return 'repost_unconfirmed';
+      }
+
+      await revealSensitive();
+      const reply = text || ['Great post! \uD83D\uDD25', 'Nice one! \uD83D\uDE4C', 'Totally agree! \uD83D\uDC4D', 'Awesome! \u2728'][Math.floor(Math.random() * 4)];
+      const richTxt = el => {
+        if (!el) return '';
+        const c = el.cloneNode(true);
+        all('img[alt]', c).forEach(img => img.replaceWith(document.createTextNode(img.getAttribute('alt') || '')));
+        return (c.textContent || '').replace(/\u200B/g, '').trim();
+      };
+      const PLACEHOLDER_RX = /^(?:post your reply|posting balasan anda|balas|add another post)\.?$/i;
+      const boxVal = el => { const v = richTxt(el); return PLACEHOLDER_RX.test(v) ? '' : v; };
+      const findBox = () => all('div[data-testid="tweetTextarea_0"][contenteditable="true"], div[data-testid="tweetTextarea_0"] [contenteditable="true"], div[role="textbox"][data-testid*="tweetTextarea"]').find(isVis) || null;
+      const findPost = () => all('button[data-testid="tweetButtonInline"], button[data-testid="tweetButton"]').find(b => isVis(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true') || null;
+
+      // Scroll ke bawah sedikit agar kolom reply inline di bawah postingan/foto terlihat
+      window.scrollBy(0, 320);
+      await sleep(450);
+
+      let box = findBox();
+      if (!box) {
+        const inlineTrigger = all('[data-testid="tweetTextarea_0_label"], [data-testid="inline_reply_offscreen"]', col()).find(isVis)
+          || all('div, span', col()).find(el => isVis(el) && /^(?:post your reply|posting balasan anda)$/i.test(txt(el)));
+        if (inlineTrigger) {
+          inlineTrigger.scrollIntoView({ behavior: 'instant', block: 'center' });
+          await sleep(250);
+          humanClick(inlineTrigger);
+          for (const end = Date.now() + 2500; !box && Date.now() < end;) { await sleep(250); box = findBox(); }
+        }
+      }
+      if (!box) {
+        const icon = all('button[data-testid="reply"], [data-testid="reply"]', col()).find(isVis);
+        if (icon) humanClick(icon);
+        for (const end = Date.now() + 6000; !box && Date.now() < end;) { await sleep(350); box = findBox(); }
+      }
+      if (!box) return GONE_RX.test(col().innerText || '') ? 'invalid_link' : 'textarea_not_found';
+
+      box.scrollIntoView({ behavior: 'instant', block: 'center' });
+      await sleep(300);
+      box.focus();
+      humanClick(box);
+      await sleep(350);
+
+      const want = norm(reply);
+      document.execCommand('selectAll', false, null);
+      document.execCommand('insertText', false, reply);
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, data: reply, inputType: 'insertText' }));
+      await sleep(400);
+
+      // Cadangan paste ClipboardEvent bila Draft.js mengabaikan insertText (sering terjadi pada emoji)
+      if (!norm(boxVal(box)).includes(want) || !findPost()) {
+        try {
+          box.focus();
+          document.execCommand('selectAll', false, null);
+          const dt = new DataTransfer();
+          dt.setData('text/plain', reply);
+          box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+          await sleep(450);
+        } catch {}
+      }
+
+      let post = null;
+      for (const end = Date.now() + 3000; !post && Date.now() < end;) {
+        post = findPost();
+        if (!post) await sleep(250);
+      }
+      if (!post) return 'post_button_not_found';
+
+      const matchTweets = () => all('article[data-testid="tweet"]', col()).filter(a => want && norm(richTxt(a)).includes(want));
+      const beforeCount = matchTweets().length;
+
+      humanClick(post);
+
+      for (const end = Date.now() + 8000; Date.now() < end;) {
+        await sleep(350);
+        if (isBlocked()) return 'rate_limited';
+        const nowMatches = matchTweets();
+        if (nowMatches.length > beforeCount) {
+          const newest = nowMatches[nowMatches.length - 1];
+          const r = rect(newest);
+          if (r.bottom > innerHeight - 20 || r.top < 0) newest.scrollIntoView({ behavior: 'instant', block: 'center' });
+          await sleep(900);
+          return 'commented';
+        }
+        const cur = findBox();
+        if (!cur || (norm(boxVal(cur)) === '' && !findPost())) {
+          await sleep(1200);
+          return 'commented';
+        }
+      }
+      return 'comment_unconfirmed';
+    }
+  };
+
+  try { return await ops[op](...args); }
+  catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
+}
+
+async function scPage(op, ...args) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const labels = el => [el?.getAttribute?.('aria-label'), el?.getAttribute?.('title')].map(s => (s || '').trim()).filter(Boolean);
+  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const rect = el => el.getBoundingClientRect();
+  const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+  const body = () => document.body?.innerText || '';
+
+  const GONE_RX = /(we can['\u2019]?t find that (?:user|track|sound|playlist|page)|this (?:track|sound|playlist) (?:was not found|is not available|has been removed)|maybe it has been removed|not available in your country|sorry!\s*something went wrong|page not found|akun tidak ditemukan|halaman tidak ditemukan)/i;
+  const FOLLOW_TXT = /^(?:follow|following|ikuti|mengikuti)$/i;
+  const FOLLOW_DONE = /^(?:following|mengikuti)$/i;
+  const FOLLOW_ARIA = /^(?:follow|unfollow|following|ikuti|berhenti mengikuti)\b/i;
+  const LIKE_ARIA = /^(?:like|unlike|liked|suka|batal\s*suka)\b/i;
+  const EXCL_LIKE = '.playControls, [class*="playControls" i], .commentsList, .commentItem, [class*="commentItem" i], [class*="commentsList" i], .sidebarModule, .relatedSounds, .relatedTracks, [class*="related" i], header, footer';
+  const EXCL_FOLLOW = '.playControls, [class*="playControls" i], .commentsList, .commentItem, .whoToFollowModule, .relatedArtists, header, footer';
+
+  const isBlocked = () => {
+    if (all('iframe[src*="captcha"], iframe[src*="arkose"], iframe[src*="datadome"], [id*="captcha"]').some(isVis)) return true;
+    if (all('[role="dialog"], .modal, .modal__modal').some(d => isVis(d) && /sign in|create a? ?soundcloud account|log in/i.test(d.innerText || ''))) return true;
+    const hdr = document.querySelector('header');
+    if (hdr && all('button, a', hdr).some(b => isVis(b) && /^sign\s*in$/i.test(txt(b)))) return true;
+    if (!document.querySelector('button.sc-button-follow, button.sc-button-like') && /verify you are human|too many requests|rate limit/i.test(body())) return true;
+    return false;
+  };
+
+  const humanClick = el => {
+    if (!el) return;
+    const r = rect(el);
+    if (r.top < 0 || r.bottom > innerHeight) {
+      try { el.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
+    }
+    const r2 = rect(el);
+    const o = { bubbles: true, cancelable: true, view: window, clientX: Math.round(r2.left + r2.width / 2), clientY: Math.round(r2.top + r2.height / 2) };
+    try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+    ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+    if (typeof el.click === 'function') el.click();
+    else el.dispatchEvent(new MouseEvent('click', o));
+  };
+
+  const findFollowBtn = () => {
+    const primary = all('.userInfoBar button.sc-button-follow, .profileHeaderInfo button.sc-button-follow, .userInfoBar__buttons button.sc-button-follow').find(isVis);
+    if (primary) return primary;
+    const scBtns = all('button.sc-button-follow, [role="button"].sc-button-follow')
+      .filter(b => isVis(b) && !b.closest(EXCL_FOLLOW))
+      .sort((a, b) => rect(a).top - rect(b).top);
+    if (scBtns[0]) return scBtns[0];
+    const fallback = all('button, [role="button"]')
+      .filter(b => {
+        if (!isVis(b) || b.closest(EXCL_FOLLOW)) return false;
+        const r = rect(b);
+        if (r.top < 50 || r.top > 780 || r.width < 55) return false;
+        return FOLLOW_TXT.test(txt(b)) || labels(b).some(s => FOLLOW_ARIA.test(s));
+      })
+      .sort((a, b) => rect(a).top - rect(b).top);
+    return fallback[0] || null;
+  };
+
+  const isFollowed = btn => {
+    if (!btn) return false;
+    if (btn.classList.contains('sc-button-selected') || btn.getAttribute('aria-pressed') === 'true') return true;
+    if (FOLLOW_DONE.test(txt(btn))) return true;
+    return labels(btn).some(s => /^(?:unfollow|following|berhenti mengikuti)\b/i.test(s));
+  };
+
+  const findLikeBtn = () => {
+    const main = all('.listenEngagement button.sc-button-like, .listenEngagement__actions button.sc-button-like, .soundActions button.sc-button-like, [class*="engagement" i] button.sc-button-like')
+      .filter(b => isVis(b) && !b.closest(EXCL_LIKE))
+      .sort((a, b) => rect(a).top - rect(b).top);
+    if (main[0]) return main[0];
+    const scBtns = all('button.sc-button-like, [role="button"].sc-button-like')
+      .filter(b => isVis(b) && !b.closest(EXCL_LIKE))
+      .sort((a, b) => rect(a).top - rect(b).top);
+    if (scBtns[0]) return scBtns[0];
+    const fallback = all('button, [role="button"]')
+      .filter(b => {
+        if (!isVis(b) || b.closest(EXCL_LIKE)) return false;
+        const r = rect(b);
+        return r.top >= 60 && r.top <= 780 && labels(b).some(s => LIKE_ARIA.test(s) && !/comment|komentar/i.test(s));
+      })
+      .sort((a, b) => rect(a).top - rect(b).top);
+    return fallback[0] || null;
+  };
+
+  const isLiked = btn => {
+    if (!btn) return false;
+    if (btn.classList.contains('sc-button-selected') || btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('data-liked') === 'true') return true;
+    return labels(btn).some(s => /^(?:unlike|liked|batal\s*suka|disukai)\b/i.test(s));
+  };
+
+  const hasOrangeHeart = btn => {
+    if (!btn) return false;
+    return all('svg, path', btn).some(n => {
+      const st = getComputedStyle(n);
+      return /rgb\(\s*255\s*,\s*(?:85|80|51|102)\s*,\s*0\s*\)|#ff5500|#f50/i.test(`${st.fill} ${st.color} ${st.stroke}`);
+    });
+  };
+
+  const parseCount = btn => {
+    const t = txt(btn).replace(/,/g, '');
+    return /^\d+$/.test(t) ? parseInt(t, 10) : null;
+  };
+
+  const ops = {
+    ready() {
+      if (isBlocked()) return 'limit';
+      if (findFollowBtn() || findLikeBtn()) return 'ready';
+      return GONE_RX.test(body()) ? 'invalid' : null;
+    },
+
+    async follow() {
+      if (isBlocked()) return 'rate_limited';
+      let btn = null;
+      for (const end = Date.now() + 8000; !btn && Date.now() < end;) {
+        btn = findFollowBtn();
+        if (!btn) await sleep(350);
+      }
+      if (!btn) return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
+      if (isFollowed(btn)) return 'already';
+      humanClick(btn);
+      let okAt = 0;
+      for (let i = 0; i < 25; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        const cur = findFollowBtn() || btn;
+        if (isFollowed(cur)) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 900) return 'followed';
+        }
+      }
+      return 'follow_unconfirmed';
+    },
+
+    async like() {
+      if (isBlocked()) return 'rate_limited';
+      let btn = null;
+      for (const end = Date.now() + 8000; !btn && Date.now() < end;) {
+        btn = findLikeBtn();
+        if (!btn) await sleep(350);
+      }
+      if (!btn) return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
+      if (isLiked(btn)) return 'already';
+      const beforeCount = parseCount(btn);
+      const beforeOrange = hasOrangeHeart(btn);
+      humanClick(btn);
+      for (let i = 0; i < 20; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        const cur = findLikeBtn() || btn;
+        const countUp = beforeCount !== null && parseCount(cur) === beforeCount + 1;
+        const turnedOrange = !beforeOrange && hasOrangeHeart(cur);
+        if (isLiked(cur) || countUp || turnedOrange) {
+          await sleep(700);
+          return 'liked';
+        }
+      }
+      return 'liked_unconfirmed';
+    },
+
+    async comment() { return 'unsupported'; }
+  };
+
+  try { return await ops[op](...args); }
+  catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
+}
+
+export const PLATFORM_ACTIONS = { ig: igPage, tt: ttPage, x: xPage, sc: scPage };

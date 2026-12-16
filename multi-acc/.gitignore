@@ -1,0 +1,34 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.turbo/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.local
+
+# Local databases & runtime browser sessions
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+
+# Excluded private/unrelated folders & release archives
+extension-ig/
+dokumentasi api prsocial/
+.agents/
+skills-lock.json
+dokumentasi.md
+version.json
+*.zip
+market-assets/
+
+# OS & editor files
+.DS_Store
+Thumbs.db

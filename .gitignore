@@ -1,0 +1,28 @@
+# Dependencies & build output
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.turbo/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.local
+
+# Local databases & runtime browser sessions
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+data/
+
+# Archives & backups
+*.zip
+extension-aio - Copy*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
