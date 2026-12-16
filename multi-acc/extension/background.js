@@ -241,6 +241,21 @@ async function executeBrowserTask(task) {
       } catch {}
       state.activeTabId = null;
     }
+    try {
+      const reportUrl = `${state.backendUrl.replace(/\/+$/, '')}/api/v1/browser/report`;
+      await fetch(reportUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-local-token': state.localAuthToken,
+        },
+        body: JSON.stringify({
+          taskId: task.id,
+          result: { verified: false, action, targetUrl, outcome: 'failed', httpStatus: 0 },
+          executionLog,
+        }),
+      });
+    } catch {}
   } finally {
     state.currentTask = null;
   }

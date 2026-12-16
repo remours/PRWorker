@@ -1,13 +1,17 @@
 import fs from 'fs';
 import path from 'path';
+import dotenv from 'dotenv';
 import axios from 'axios';
 import { BrowserContext, Cookie, Page, chromium, LaunchOptions } from 'playwright-core';
 import { BrowserChannel, WorkerOperationalSettings } from '@pr-worker/shared';
 
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../backend/.env') });
+
 const BACKEND_URL = (process.env.BACKEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const LOCAL_AUTH_TOKEN = process.env.LOCAL_AUTH_TOKEN || 'change-me-before-first-run';
 const WORKER_PROFILES_ROOT = path.resolve(__dirname, '../../../data/ig-worker-profiles');
-const MAX_POOLED_CONTEXTS = 4;
+const MAX_POOLED_CONTEXTS = Math.min(8, Math.max(1, parseInt(process.env.WORKER_MAX_CONTEXTS || '2', 10) || 2));
 
 export interface IgExecutionOutcome {
   verified: boolean;

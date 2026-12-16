@@ -998,6 +998,20 @@ export class PrSocialOrchestrator {
       return { status: outcome, reportStatus: 'ignored' };
     }
 
+    // 3b. Unverified execution failure (button_not_found / failed) -> release order cleanly so it never sticks in PROCESSING
+    if (!result.verified) {
+      const reason = `Eksekusi belum terverifikasi (${outcome}) — order dilepas (/ignore)`;
+      if (task.externalOrderId && task.assignedAccount) {
+        const client = await ApiConfigService.getClient();
+        await client.ignoreOrder(task.externalOrderId, task.assignedAccount).catch(() => {});
+        await QueueService.cancelTask(taskId, reason, 'ignored');
+        emitSocketEvent(SOCKET_EVENTS.ORDERS_UPDATE, { ignored: 1 });
+        return { status: outcome, reportStatus: 'ignored' };
+      }
+      await QueueService.failTask(taskId, reason, false, executionLog);
+      return { status: outcome, reportStatus: 'error' };
+    }
+
     // 4. Verified Action (followed / liked / already)
     await QueueService.completeTask(taskId, result, executionLog);
 

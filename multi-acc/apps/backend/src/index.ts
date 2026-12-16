@@ -84,7 +84,14 @@ async function runOrchestratorTick() {
 async function bootstrap() {
   try {
     await prisma.$connect();
-    console.log('[db] Connected to SQLite');
+    try {
+      await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+      await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
+      await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 5000;');
+      console.log('[db] Connected to SQLite (WAL mode)');
+    } catch {
+      console.log('[db] Connected to SQLite');
+    }
 
     await AccountSessionService.resetStaleInProgressLogins();
 

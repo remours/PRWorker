@@ -1,4 +1,7 @@
-import 'dotenv/config';
+import path from 'path';
+import dotenv from 'dotenv';
+dotenv.config();
+dotenv.config({ path: path.resolve(__dirname, '../../backend/.env') });
 import axios from 'axios';
 import { TASK_DEFAULTS, WorkerOperationalSettings, WorkerState } from '@pr-worker/shared';
 import { InstagramExecutor } from './instagramExecutor';
