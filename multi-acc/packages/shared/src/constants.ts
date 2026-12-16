@@ -1,4 +1,4 @@
-export const APP_NAME = 'Rhythm Worker Studio';
+export const APP_NAME = 'Auto Task Multi-Acc';
 export const APP_VERSION = '2.0.0';
 
 export const DEFAULT_BACKEND_PORT = 3000;

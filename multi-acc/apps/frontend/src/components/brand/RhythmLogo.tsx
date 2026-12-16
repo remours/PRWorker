@@ -3,10 +3,10 @@ import { cn } from '@/lib/utils';
 export function RhythmLogoMark({ className }: { className?: string }) {
   return (
     <img
-      src="/new-logo2.webp"
-      alt="Rhythm Studio"
+      src="/logo.png"
+      alt="Auto Task"
       className={cn(
-        'w-10 h-10 rounded-[12px] object-cover border border-border bg-white shrink-0',
+        'w-10 h-10 rounded-[12px] object-cover border border-border shrink-0',
         className
       )}
     />

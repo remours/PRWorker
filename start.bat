@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions
-title PRWorker - Multi-Acc Studio
+title PRWorker - Auto Task Multi-Acc
 cd /d "%~dp0multi-acc"
 
 if not exist "node_modules" (
@@ -16,7 +16,7 @@ if not exist "apps\backend\.env" (
 )
 
 echo ========================================================
-echo   PRWorker - Menyalakan Multi-Acc Studio
+echo   PRWorker - Menyalakan Auto Task Multi-Acc
 echo   Dashboard : http://localhost:5173
 echo   Tekan Ctrl + C lalu Y untuk menghentikan bot dengan aman.
 echo ========================================================
@@ -25,6 +25,6 @@ echo.
 call npm run dev
 if errorlevel 1 (
     echo.
-    echo [INFO] Studio berhenti dengan kode error %errorlevel%.
+    echo [INFO] Auto Task Multi-Acc berhenti dengan kode error %errorlevel%.
     pause
 )

@@ -3,7 +3,7 @@
 Repositori pribadi untuk otomatisasi tugas **PR.Social** yang terdiri dari dua bot dalam satu proyek:
 
 - **`single-acc/` (Auto Task)** — Ekstensi browser Manifest V3 untuk mengerjakan task web `pr.social/tasks` (1 akun per platform: **Instagram, TikTok, X/Twitter, dan SoundCloud**).
-- **`multi-acc/` (Rhythm Studio)** — Dashboard lokal + engine Playwright untuk menjalankan banyak akun **Instagram** sekaligus lewat **PR.Social Worker API v1** (`api.pr.social/api/v1`) tanpa perlu membuka web `pr.social/tasks`.
+- **`multi-acc/` (Auto Task Multi-Acc)** — Dashboard lokal + engine Playwright untuk menjalankan banyak akun **Instagram** sekaligus lewat **PR.Social Worker API v1** (`api.pr.social/api/v1`) tanpa perlu membuka web `pr.social/tasks`.
 
 ---
 
@@ -12,7 +12,7 @@ Repositori pribadi untuk otomatisasi tugas **PR.Social** yang terdiri dari dua b
 ```text
 PRWorker/
 ├── single-acc/    # Ekstensi Chrome/Edge (Auto Task: IG, TikTok, X, SoundCloud)
-├── multi-acc/     # Rhythm Studio (Backend + Dashboard + Playwright Worker)
+├── multi-acc/     # Auto Task Multi-Acc (Backend + Dashboard + Playwright Worker)
 ├── setup.bat      # Instalasi & persiapan awal (cukup 1x di awal)
 ├── start.bat      # Menyalakan Multi-Acc Studio harian
 ├── update.bat     # Menarik update terbaru dari GitHub

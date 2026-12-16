@@ -57,8 +57,8 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         <div className="flex items-center gap-3">
           <RhythmLogoMark />
           <div>
-            <div className="font-display text-[17px] font-bold text-ink leading-tight">Rhythm</div>
-            <div className="text-[11px] text-muted">Studio · PR.Social v1</div>
+            <div className="font-display text-[17px] font-bold text-ink leading-tight">Auto Task</div>
+            <div className="text-[11px] text-muted">Multi-Acc · PR.Social</div>
           </div>
         </div>
         {onClose && (

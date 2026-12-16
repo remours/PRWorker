@@ -101,7 +101,7 @@ async function bootstrap() {
     }
 
     await prisma.activityLog.create({
-      data: { level: 'INFO', source: 'system', message: 'Backend PR Worker Studio dimulai' },
+      data: { level: 'INFO', source: 'system', message: 'Backend Auto Task Multi-Acc dimulai' },
     });
 
     orchestratorInterval = setInterval(() => {
@@ -109,7 +109,7 @@ async function bootstrap() {
     }, 15_000);
 
     httpServer.listen(config.port, () => {
-      console.log(`[server] PR Worker Studio backend running on http://localhost:${config.port}`);
+      console.log(`[server] Auto Task Multi-Acc backend running on http://localhost:${config.port}`);
       console.log(`[server] Environment: ${config.nodeEnv}`);
     });
   } catch (err) {

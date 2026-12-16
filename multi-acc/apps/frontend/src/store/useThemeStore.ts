@@ -14,13 +14,14 @@ function applyThemeToDom(theme: RhythmTheme) {
   }
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem('rhythm_theme', theme);
+      window.localStorage.setItem('autotask_theme', theme);
     } catch {}
   }
 }
 
 const initialTheme: RhythmTheme =
-  typeof window !== 'undefined' && window.localStorage.getItem('rhythm_theme') === 'dark'
+  typeof window !== 'undefined' &&
+  (window.localStorage.getItem('autotask_theme') || window.localStorage.getItem('rhythm_theme')) === 'dark'
     ? 'dark'
     : 'light';
 

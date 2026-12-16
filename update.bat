@@ -53,7 +53,7 @@ echo ========================================================
 echo   UPDATE SELESAI!
 echo ========================================================
 echo   - Single-Acc : Buka edge://extensions lalu klik Reload pada Auto Task.
-echo   - Multi-Acc  : Jalankan start.bat untuk menyalakan kembali Studio.
+echo   - Multi-Acc  : Jalankan start.bat untuk menyalakan kembali Auto Task Multi-Acc.
 echo.
 pause
 exit /b 0

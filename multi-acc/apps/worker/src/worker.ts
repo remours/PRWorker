@@ -137,7 +137,7 @@ async function pollLoop() {
 }
 
 async function bootstrap() {
-  console.log('[worker] Rhythm Playwright & PR.Social Worker Engine starting...');
+  console.log('[worker] Auto Task Playwright & PR.Social Worker Engine starting...');
   console.log(`[worker] Backend endpoint: ${BACKEND_URL}`);
 
   try {

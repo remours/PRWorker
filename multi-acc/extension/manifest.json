@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Rhythm Studio Companion",
+  "name": "Auto Task Companion",
   "version": "1.0.0",
-  "description": "Companion browser extension for Rhythm Studio (PR.Social Worker API v1).",
+  "description": "Ekstensi pendamping untuk Auto Task Multi-Acc (PR.Social Worker API v1).",
   "permissions": [
     "tabs",
     "scripting",
@@ -17,7 +17,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Rhythm Studio Companion",
+    "default_title": "Auto Task Companion",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

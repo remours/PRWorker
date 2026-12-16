@@ -8,7 +8,8 @@ interface I18nStore {
 }
 
 const storedLocale =
-  typeof window !== 'undefined' && window.localStorage.getItem('rhythm_locale') === 'en'
+  typeof window !== 'undefined' &&
+  (window.localStorage.getItem('autotask_locale') || window.localStorage.getItem('rhythm_locale')) === 'en'
     ? 'en'
     : 'id';
 
@@ -16,14 +17,14 @@ export const useI18nStore = create<I18nStore>((set, get) => ({
   locale: storedLocale,
   setLocale: (locale) => {
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('rhythm_locale', locale);
+      window.localStorage.setItem('autotask_locale', locale);
     }
     set({ locale });
   },
   toggleLocale: () => {
     const next: DashboardLocale = get().locale === 'id' ? 'en' : 'id';
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem('rhythm_locale', next);
+      window.localStorage.setItem('autotask_locale', next);
     }
     set({ locale: next });
   },
@@ -64,7 +65,7 @@ export const translations = {
       modePrefix: 'Mode',
     },
     dashboard: {
-      title: 'Halo, ritme hari ini tenang',
+      title: 'Halo, kerja hari ini tenang',
       titleCooldown: 'Ada akun yang sedang istirahat',
       subtitle: 'Semua jalan lancar.',
       activeIgAccounts: 'Akun siap',
@@ -266,7 +267,7 @@ export const translations = {
       title: 'Pengaturan Sistem',
       subtitle: 'Pilih tema tampilan, browser Playwright, ekstensi pendamping, dan bahasa.',
       themeTitle: 'Tema tampilan',
-      themeDesc: 'Tersimpan otomatis di browser lokal (kunci rhythm_theme).',
+      themeDesc: 'Tersimpan otomatis di browser lokal.',
       themeLight: 'Terang (Organik)',
       themeDark: 'Gelap (Hijau Hutan)',
       browserSectionTitle: 'Mesin browser Playwright',
@@ -320,7 +321,7 @@ export const translations = {
       modePrefix: 'Mode',
     },
     dashboard: {
-      title: 'Steady rhythm today',
+      title: 'All systems steady today',
       titleCooldown: 'Some accounts are resting',
       subtitle: 'Everything is running smoothly.',
       activeIgAccounts: 'Ready accounts',
@@ -522,7 +523,7 @@ export const translations = {
       title: 'System Settings',
       subtitle: 'Choose color theme, Playwright browser binary, companion extension, and language.',
       themeTitle: 'Appearance theme',
-      themeDesc: 'Saved locally in your browser under rhythm_theme.',
+      themeDesc: 'Saved automatically in your local browser.',
       themeLight: 'Light (Warm Organic)',
       themeDark: 'Dark (Forest Green)',
       browserSectionTitle: 'Playwright browser engine',
