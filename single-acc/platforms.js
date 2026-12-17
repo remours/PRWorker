@@ -46,7 +46,7 @@ async function igPage(op, ...args) {
         if (findBtn(DONE_RX)) {
           if (!okAt) okAt = Date.now();
           else if (Date.now() - okAt >= 1200) return 'followed';
-        }
+        } else okAt = 0;
       }
       return findBtn(DONE_RX) ? 'followed' : 'follow_unconfirmed';
     },
@@ -79,8 +79,9 @@ async function igPage(op, ...args) {
       if (!target) return PRIVATE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
       try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
       await sleep(350);
-      ['mouseover', 'mousedown', 'mouseup', 'click'].forEach(ev => target.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true })));
+      ['mouseover', 'mousedown', 'mouseup'].forEach(ev => target.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true })));
       if (typeof target.click === 'function') target.click();
+      else target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       await sleep(1500);
       if (isLimit()) return 'rate_limited';
       return isLiked() ? 'liked' : 'liked_unconfirmed';
@@ -162,7 +163,7 @@ async function ttPage(op, ...args) {
 
     async follow() {
       if (isBlocked()) return 'rate_limited';
-      const getBtn = () => document.querySelector(FOLLOW_SEL)
+      const getBtn = () => all(FOLLOW_SEL).find(b => { const r = rect(b); return r.width > 0 && r.height > 0; })
         || all('button').find(b => { const r = rect(b); return r.width > 0 && r.height > 0 && r.top >= 0 && r.top <= 700 && ANY_BTN.test(btnTxt(b)); });
       const btn = getBtn();
       if (!btn) return 'button_not_found';
@@ -175,17 +176,18 @@ async function ttPage(op, ...args) {
         if (DONE_RX.test(btnTxt(getBtn()))) {
           if (!okAt) okAt = Date.now();
           else if (Date.now() - okAt >= 1200) return 'followed';
-        }
+        } else okAt = 0;
       }
       return 'follow_unconfirmed';
     },
 
     async like() {
       if (isBlocked()) return 'rate_limited';
+      const findLikeTarget = () => all('[data-e2e="like-icon"], [data-e2e="browse-like-icon"], button[aria-label*="like" i], button[aria-label*="suka" i]')
+        .find(el => !el.closest('[data-e2e="comment-list"]')) || null;
       let target = null;
       for (const end = Date.now() + 8000; !target && Date.now() < end;) {
-        target = all('[data-e2e="like-icon"], [data-e2e="browse-like-icon"], button[aria-label*="like" i], button[aria-label*="suka" i]')
-          .find(el => !el.closest('[data-e2e="comment-list"]')) || null;
+        target = findLikeTarget();
         if (!target) await sleep(350);
       }
       if (!target) return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
@@ -196,7 +198,8 @@ async function ttPage(op, ...args) {
       for (let i = 0; i < 10; i++) {
         await sleep(300);
         if (isBlocked()) return 'rate_limited';
-        if (btn.getAttribute('aria-pressed') === 'true') return 'liked';
+        const curBtn = findLikeTarget()?.closest('button') || btn;
+        if (curBtn.getAttribute('aria-pressed') === 'true') return 'liked';
       }
       return 'liked_unconfirmed';
     },
