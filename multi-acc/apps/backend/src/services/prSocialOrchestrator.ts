@@ -21,6 +21,7 @@ export class PrSocialOrchestrator {
   private static lastPullWarnMsg = '';
   private static lastPullWarnAt = 0;
   private static postConfirmCooldownUntilMs = 0;
+  private static accountServiceCooldowns = new Map<string, number>();
 
   // ─────────────────────────────────────────────
   //  Rolling 1h & 24h Quota Helpers (from extension-ig)
@@ -225,6 +226,18 @@ export class PrSocialOrchestrator {
           });
 
       results.push(saved);
+    }
+
+    // Disable stale/mock services that no longer exist in live PR.Social /services
+    if (!client.mockMode && items.length > 0) {
+      const liveIds = items.map((i) => i.service_id);
+      await prisma.service.updateMany({
+        where: {
+          enabled: true,
+          remoteServiceId: { notIn: liveIds },
+        },
+        data: { enabled: false },
+      });
     }
 
     await prisma.activityLog.create({
@@ -705,13 +718,17 @@ export class PrSocialOrchestrator {
         const useSingle =
           options?.mode === 'single' ||
           Boolean(options?.accountIdentity) ||
-          (settings.useSingleModeFallback &&
-            accounts.length > 3 &&
-            freeEligibleAccounts.length / accounts.length < 0.6);
+          (settings.useSingleModeFallback && freeEligibleAccounts.length < accounts.length);
 
         if (useSingle) {
-          // Targeted single pulls only for locally ready accounts (prevents wasting 24h ignores on unlogged remote accounts)
+          // Targeted single pulls only for locally ready accounts (prevents wasting 24h ignores on unlogged/busy remote accounts)
+          const nowMs = Date.now();
+          let singleEmptyCount = 0;
+          let singleTried = 0;
           for (const acc of freeEligibleAccounts.slice(0, options?.count ?? 10)) {
+            const cdKey = `${remoteSid}:${acc.username.toLowerCase()}`;
+            if ((this.accountServiceCooldowns.get(cdKey) || 0) > nowMs) continue;
+            singleTried++;
             try {
               const single = await client.getOrderSingle(remoteSid, acc.username);
               const order = single.response;
@@ -749,12 +766,18 @@ export class PrSocialOrchestrator {
               if (err instanceof PrSocialApiError) {
                 await this.handleRemoteAccountError(acc.id, acc.username, err);
                 if (err.code === 'empty') {
-                  client.setServiceCooldown(remoteSid, err.retryAfterSec ?? 60, 'empty');
-                  break;
+                  // Per official PR.Social docs: /getOrder empty cooldown is per-account — keep asking other accounts!
+                  const waitSec = Math.max(30, err.retryAfterSec ?? 60);
+                  this.accountServiceCooldowns.set(cdKey, Date.now() + waitSec * 1000);
+                  singleEmptyCount++;
+                  continue;
                 }
                 if (err.code === 'flood') break;
               }
             }
+          }
+          if (singleTried > 0 && singleEmptyCount === singleTried) {
+            client.setServiceCooldown(remoteSid, 60, 'empty');
           }
         } else {
           // Official high-throughput Batch Pull: POST /getOrders

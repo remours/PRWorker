@@ -477,8 +477,11 @@ export class InstagramExecutor {
       if (
         bodyTxt.includes("sorry, this page isn't available") ||
         bodyTxt.includes('the link you followed may be broken') ||
+        bodyTxt.includes("profile isn't available") ||
+        bodyTxt.includes('profile may have been removed') ||
         bodyTxt.includes('halaman ini tidak tersedia') ||
         bodyTxt.includes('maaf, halaman ini tidak tersedia') ||
+        bodyTxt.includes('profil tidak tersedia') ||
         bodyTxt.includes('tautan yang anda ikuti mungkin rusak')
       ) {
         return 'broken_link';
