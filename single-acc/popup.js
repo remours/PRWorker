@@ -8,7 +8,9 @@ function updateBar(netKey, counts, hourlyUsed, maxVal) {
   $(`used${capKey}`).textContent = String(used);
   $(`sub${capKey}`).textContent = netKey === 'sc'
     ? `F:${counts?.follow || 0} · L:${counts?.like || 0}`
-    : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
+    : netKey === 'tt'
+      ? `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0} · S:${counts?.share || 0}`
+      : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
   const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : (used > 0 ? 100 : 0);
   const barEl = $(`bar${capKey}`);
   barEl.style.width = `${pct}%`;
@@ -36,6 +38,7 @@ function render(st) {
   $('chkFollow').checked  = !!st.prefs.types.follow;
   $('chkLike').checked    = !!st.prefs.types.like;
   $('chkComment').checked = !!st.prefs.types.comment;
+  $('chkShare').checked   = st.prefs.types.share !== false;
   $('chkRest').checked    = st.prefs.smartRest !== false;
   $('chkMin').checked     = !!st.prefs.minEnabled;
   $('minVal').value       = st.prefs.minValue;
@@ -74,7 +77,7 @@ async function savePrefs() {
   $('delayMax').value = delayMaxSec;
   const prefs = {
     networks: { ig: $('netIg').checked, tt: $('netTt').checked, x: $('netX').checked, sc: $('netSc').checked },
-    types: { follow: $('chkFollow').checked, like: $('chkLike').checked, comment: $('chkComment').checked },
+    types: { follow: $('chkFollow').checked, like: $('chkLike').checked, comment: $('chkComment').checked, share: $('chkShare').checked },
     followHourlyMax: {
       ig: Math.max(0, parseInt($('maxIg').value || '10', 10)),
       tt: Math.max(0, parseInt($('maxTt').value || '5', 10)),
@@ -91,7 +94,7 @@ async function savePrefs() {
   refresh();
 }
 
-['netIg', 'netTt', 'netX', 'netSc', 'maxIg', 'maxTt', 'maxX', 'maxSc', 'chkFollow', 'chkLike', 'chkComment', 'chkRest', 'chkMin', 'minVal', 'delayMin', 'delayMax']
+['netIg', 'netTt', 'netX', 'netSc', 'maxIg', 'maxTt', 'maxX', 'maxSc', 'chkFollow', 'chkLike', 'chkComment', 'chkShare', 'chkRest', 'chkMin', 'minVal', 'delayMin', 'delayMax']
   .forEach(id => $(id).addEventListener('change', savePrefs));
 
 $('startBtn').addEventListener('click', async () => {

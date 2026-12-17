@@ -156,7 +156,7 @@ async function ttPage(op, ...args) {
   const ops = {
     ready() {
       if (isBlocked()) return 'limit';
-      if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"]`)) return 'ready';
+      if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], [data-e2e="share-btn"], [data-e2e="browse-share-btn"], [data-e2e="share-icon"], [data-e2e="browse-share-icon"]`)) return 'ready';
       if (all('button').some(b => ANY_BTN.test(btnTxt(b)))) return 'ready';
       return GONE_RX.test(body()) ? 'invalid' : null;
     },
@@ -258,6 +258,78 @@ async function ttPage(op, ...args) {
         if (cur && norm(boxVal(cur)) === '') { await sleep(800); return 'commented'; }
       }
       return 'comment_unconfirmed';
+    },
+
+    async share() {
+      if (isBlocked()) return 'rate_limited';
+      const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+      const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+      const fireClick = el => {
+        if (!el) return;
+        const r = rect(el);
+        const o = { bubbles: true, cancelable: true, view: window, clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) };
+        try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+        ['mouseover', 'mouseenter', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+        if (typeof el.click === 'function') el.click();
+        else el.dispatchEvent(new MouseEvent('click', o));
+      };
+      const findCopyBtn = () => all('[data-e2e="share-copy-link"], [data-e2e="video-share-copy"], [data-e2e="browse-copy"], [data-e2e*="copy-link" i]').find(isVis)
+        || all('button, a, [role="menuitem"], [role="button"], span, div').find(el => {
+          if (!isVis(el) || el.closest('[data-e2e="comment-list"]')) return false;
+          const r = rect(el);
+          if (r.width > 340 || r.height > 80) return false;
+          return /^(?:copy\s*link|salin\s*tautan)$/i.test(txt(el)) || /^(?:copy\s*link|salin\s*tautan)$/i.test((el.getAttribute('aria-label') || '').trim());
+        })
+        || null;
+      const hasShareMenu = () => all('[role="dialog"], [role="menu"], [data-e2e*="share" i], div[class*="Share" i]').some(el => {
+        if (!isVis(el) || el.closest('[data-e2e="comment-list"]')) return false;
+        const r = rect(el);
+        if (r.width < 110 || r.height < 55) return false;
+        return /(?:copy\s*link|salin\s*tautan|send\s*to|kirim\s*ke|embed|sematkan|whatsapp|facebook|repost)/i.test(el.innerText || '');
+      });
+      const findShareBtn = () => all('[data-e2e="share-btn"], [data-e2e="browse-share-btn"], [data-e2e="share-icon"], [data-e2e="browse-share-icon"], [data-e2e="video-share-btn"], button[aria-label*="share" i], button[aria-label*="bagikan" i]')
+        .find(el => isVis(el) && !el.closest('[data-e2e="comment-list"]')) || null;
+
+      let target = null;
+      for (const end = Date.now() + 8000; !target && Date.now() < end;) {
+        target = findShareBtn();
+        if (!target) await sleep(350);
+      }
+      if (!target) {
+        const directCopy = findCopyBtn();
+        if (directCopy) {
+          fireClick(directCopy.closest('button, a, [role="button"]') || directCopy);
+          await sleep(250);
+          return 'shared';
+        }
+        return GONE_RX.test(body()) ? 'invalid_link' : 'share_button_not_found';
+      }
+
+      const btn = target.closest('button, [role="button"]') || target;
+      try { btn.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
+      await sleep(250);
+      fireClick(btn);
+
+      let copyBtn = null;
+      let menuShown = false;
+      for (const end = Date.now() + 3000; Date.now() < end;) {
+        await sleep(220);
+        if (isBlocked()) return 'rate_limited';
+        copyBtn = findCopyBtn();
+        if (copyBtn) break;
+        if (hasShareMenu()) menuShown = true;
+      }
+
+      if (copyBtn) {
+        fireClick(copyBtn.closest('button, a, [role="menuitem"], [role="button"]') || copyBtn);
+        await sleep(250);
+        return 'shared';
+      }
+      if (menuShown || hasShareMenu()) {
+        await sleep(250);
+        return 'shared';
+      }
+      return 'share_menu_not_found';
     }
   };
 

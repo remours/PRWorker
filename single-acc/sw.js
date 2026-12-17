@@ -9,7 +9,7 @@ const HOUR_MS = 60 * 60 * 1000;
 
 const DEFAULT_PREFS = {
   networks: { ig: true, tt: true, x: true, sc: true },
-  types: { follow: true, like: true, comment: true },
+  types: { follow: true, like: true, comment: true, share: true },
   followHourlyMax: { ig: 10, tt: 5, x: 10, sc: 10 },
   minEnabled: false,
   minValue: 0.001,
@@ -39,7 +39,7 @@ const randDelay = (min, max) => Math.floor(Math.random() * (max - min + 1)) + mi
 const todayKey = () => new Date().toISOString().slice(0, 10);
 const freshStats = () => ({
   dateKey: todayKey(),
-  counts: Object.fromEntries(NET_ORDER.map(k => [k, { follow: 0, like: 0, comment: 0 }])),
+  counts: Object.fromEntries(NET_ORDER.map(k => [k, { follow: 0, like: 0, comment: 0, share: 0 }])),
   earnedMicro: 0
 });
 
@@ -349,10 +349,11 @@ async function mainLoop(myRunId) {
         const allowedTypes = {
           follow: followAllowed,
           like: !!prefs.types.like,
-          comment: targetNet === 'sc' ? false : !!prefs.types.comment
+          comment: targetNet === 'sc' ? false : !!prefs.types.comment,
+          share: targetNet === 'tt' && prefs.types.share !== false
         };
 
-        if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment) {
+        if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment && !allowedTypes.share) {
           await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (kuota follow penuh / tipe task nonaktif), geser...`);
           netIdx++; emptySweeps++;
           if (emptySweeps >= enabledNets.length) {
@@ -371,7 +372,7 @@ async function mainLoop(myRunId) {
         const fRes = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle, false]);
         await sleep(String(fRes).startsWith('changed') ? 650 : 200);
 
-        const allowedCount = ['like', 'comment', 'follow'].filter(k => allowedTypes[k]).length;
+        const allowedCount = ['share', 'like', 'comment', 'follow'].filter(k => allowedTypes[k]).length;
         let pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
         for (let t = 1; t < allowedCount && (!pick || ['empty', 'below_min', 'skipped_all'].includes(pick.status)); t++) {
           const fRes2 = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle + t, true]);
@@ -579,7 +580,7 @@ async function mainLoop(myRunId) {
         await handleInvalid(`Konten privat / tidak tersedia di ${NET_LABELS[targetNet]}`);
         continue;
       }
-      if (typeof actionRes === 'string' && /^(?:button_not_found|comment_dialog_not_found|repost_button_not_found|textarea_not_found)/.test(actionRes)) {
+      if (typeof actionRes === 'string' && /^(?:button_not_found|comment_dialog_not_found|repost_button_not_found|share_button_not_found|textarea_not_found)/.test(actionRes)) {
         const recheck = await runNet(wTab, targetNet, 'ready');
         if (recheck === 'invalid' || !recheck || actionRes === 'button_not_found(art=false,grp=0)') {
           await handleInvalid(`Postingan / tombol tidak tersedia di ${NET_LABELS[targetNet]}`);
@@ -597,7 +598,7 @@ async function mainLoop(myRunId) {
         continue;
       }
 
-      const isSuccess = ['followed', 'liked', 'commented'].includes(actionRes);
+      const isSuccess = ['followed', 'liked', 'commented', 'shared'].includes(actionRes);
       if (!isSuccess && actionRes !== 'already') {
         if (openedUrl) {
           const fc = (failUrlCounts.get(openedUrl) || 0) + 1;

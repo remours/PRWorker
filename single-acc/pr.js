@@ -58,11 +58,13 @@ export async function prPage(op, ...args) {
   const TYPE_RX = {
     follow: /\b(?:follows?|ikuti|mengikuti)\b/i,
     like: /\b(?:likes?|suka|menyukai)\b/i,
-    comment: /\b(?:comments?|repl(?:y|ies)|reposts?|retweets?|komentar|balas)\b/i
+    comment: /\b(?:comments?|repl(?:y|ies)|reposts?|retweets?|komentar|balas)\b/i,
+    share: /\b(?:shares?|bagikan)\b/i
   };
   const netOf = s => /\binstagram\b/i.test(s) ? 'ig' : /\btiktok\b/i.test(s) ? 'tt' : /\bsoundcloud\b/i.test(s) ? 'sc' : /\b(?:twitter|x)\b/i.test(s) ? 'x' : null;
   const typeOf = s =>
     /\b(?:comments?|repl(?:y|ies)|balas|repost|retweet|komentar)\b/i.test(s) ? 'comment'
+    : /\b(?:shares?|bagikan)\b/i.test(s) && !/\b(?:follow|ikuti|like|suka)\b/i.test(s) ? 'share'
     : /\b(?:likes?|suka|menyukai)\b/i.test(s) && !/\b(?:follow|ikuti)\b/i.test(s) ? 'like'
     : /\b(?:follows?|ikuti|mengikuti)\b/i.test(s) ? 'follow' : null;
   const parseUsd = s => { const m = s.match(/\$\s*([0-9]+(?:\.[0-9]+)?)/); return m ? parseFloat(m[1]) : 0; };
@@ -74,7 +76,7 @@ export async function prPage(op, ...args) {
   const ANOTHER_RX = /you\s+have\s+another\s+task\s+in\s+progress|tugas\s+lain\s+(?:sedang\s+berlangsung|dalam\s+proses)/i;
   const OPEN_TASK_RX = /\bopen\s+that\s+task\b|\bbuka\s+tugas\b/i;
   const TAKEN_RX = /all\s+places\s+are\s+taken|someone\s+took\s+the\s+last\s+place|no\s+places\s+left|semua\s+(?:slot|tempat)\s+(?:sudah\s+)?(?:diambil|terisi|penuh)/i;
-  const CHECK_RX = /(?:check|confirm|periksa|cek|konfirmasi).*(?:follow|like|comment|reply|repost|retweet|ikuti|suka|balas)|^(?:send(?:\s+for\s+review|\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|check|periksa|kirim(?:\s*bukti)?|konfirmasi|verifikasi)$/i;
+  const CHECK_RX = /(?:check|confirm|periksa|cek|konfirmasi).*(?:follow|like|comment|reply|repost|retweet|share|ikuti|suka|balas|bagikan)|^(?:send(?:\s+for\s+review|\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|check|periksa|kirim(?:\s*bukti)?|konfirmasi|verifikasi)$/i;
   const SUBMIT_EXACT = /^(?:send\s+for\s+review|send(?:\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|kirim(?:\s*bukti)?|periksa|konfirmasi)$/i;
   const SUBMIT_LOOSE = /\bsend\s+for\s+review\b|\bsend\b|submit\s*proof|check\s*my|confirm|kirim\s*bukti|periksa|konfirmasi/i;
   const BAD_BTN = /cancel|batal|keep|link does not work|change|ubah/i;
@@ -99,7 +101,7 @@ export async function prPage(op, ...args) {
     },
 
     async applyTypeFilter(allowed, cycle = 0, forceRotate = false) {
-      const keys = ['like', 'comment', 'follow'].filter(k => allowed[k]);
+      const keys = ['share', 'like', 'comment', 'follow'].filter(k => allowed[k]);
       if (!keys.length) return 'no_allowed';
       const start = cycle % keys.length;
       const ordered = [...keys.slice(start), ...keys.slice(0, start)];
@@ -107,7 +109,7 @@ export async function prPage(op, ...args) {
       const shouldSkip = (k, cur) => forceRotate && k === cur && keys.length > 1;
 
       const selects = all('select');
-      const sel = selects.find(s => Array.from(s.options).some(o => /\b(?:follows?|likes?|comments?|ikuti|suka|komentar)\b/i.test(o.text || ''))) || selects[0];
+      const sel = selects.find(s => Array.from(s.options).some(o => /\b(?:follows?|likes?|comments?|shares?|ikuti|suka|komentar|bagikan)\b/i.test(o.text || ''))) || selects[0];
       if (sel) {
         const curKey = keyOf((sel.options[sel.selectedIndex]?.text || '').toLowerCase());
         if (curKey && !forceRotate) return 'ok';
@@ -125,7 +127,7 @@ export async function prPage(op, ...args) {
       }
 
       const w = innerWidth;
-      const triggerRx = /^(?:type\s*:?\s*)?(?:all(?:\s+types?)?|follows?|likes?|(?:custom\s+)?comments?|replies|reposts?|retweets?|semua(?:\s+tipe)?|ikuti|suka|komentar)(?:\s*\(?\s*[\d.,]+\s*\)?)?$/i;
+      const triggerRx = /^(?:type\s*:?\s*)?(?:all(?:\s+types?)?|follows?|likes?|(?:custom\s+)?comments?|replies|reposts?|retweets?|shares?|semua(?:\s+tipe)?|ikuti|suka|komentar|bagikan)(?:\s*\(?\s*[\d.,]+\s*\)?)?$/i;
       const triggers = all('button, [role="button"], [role="combobox"], div').filter(el => {
         const r = rect(el);
         if (r.left < w * 0.18 || r.right > w * 0.72 || r.top < 80 || r.top > 450) return false;
@@ -146,7 +148,7 @@ export async function prPage(op, ...args) {
       click(trigger);
       await sleep(450);
 
-      const OPT_WORDS = { follow: 'follows?|ikuti|mengikuti', like: 'likes?|suka|menyukai', comment: '(?:custom\\s+)?comments?|repl(?:y|ies)|reposts?|retweets?|komentar|balas' };
+      const OPT_WORDS = { follow: 'follows?|ikuti|mengikuti', like: 'likes?|suka|menyukai', comment: '(?:custom\\s+)?comments?|repl(?:y|ies)|reposts?|retweets?|komentar|balas', share: 'shares?|bagikan' };
       const countSuffix = '(?:\\s*\\(?\\s*[\\d.,]+\\s*[kKmM]?\\s*\\)?)?(?:\\s*\\u2713)?';
       const optRx = k => new RegExp('^(?:' + OPT_WORDS[k] + ')' + countSuffix + '$', 'i');
 
