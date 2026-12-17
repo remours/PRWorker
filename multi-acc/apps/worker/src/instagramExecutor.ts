@@ -524,6 +524,12 @@ export class InstagramExecutor {
 
       const bodyTxt = (document.body?.innerText || '').toLowerCase();
       if (
+        (bodyTxt.includes('never miss a post from') && bodyTxt.includes('sign up for instagram')) ||
+        (bodyTxt.includes('log in') && bodyTxt.includes('sign up') && !document.querySelector('svg[aria-label="Home" i], svg[aria-label="Beranda" i], svg[aria-label="Direct" i], svg[aria-label="Messenger" i]'))
+      ) {
+        return 'login_required';
+      }
+      if (
         bodyTxt.includes("sorry, this page isn't available") ||
         bodyTxt.includes('the link you followed may be broken') ||
         bodyTxt.includes("profile isn't available") ||
