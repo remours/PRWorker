@@ -65,7 +65,9 @@ export function Services() {
   }
 
   const activeCount = services.filter((s) => s.enabled).length;
-  const totalPool = services.reduce((acc, s) => acc + (s.available ?? 0), 0);
+  const totalPool = services
+    .filter((s) => s.enabled)
+    .reduce((acc, s) => acc + (s.available ?? 0), 0);
 
   return (
     <>

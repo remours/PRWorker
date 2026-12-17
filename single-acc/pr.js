@@ -285,13 +285,16 @@ export async function prPage(op, ...args) {
         if (!(reward > 0)) continue;
         const sig = `${netKey}:${type}:${reward.toFixed(4)}:${t.replace(/\s+/g, ' ').slice(0, 80)}`;
         if ((skipMap[sig] || 0) >= 2) { skipped++; continue; }
-        cards.push({ el, type, reward, sig });
+        const leftM = t.match(/\b(\d[\d,.]*)\s*(?:places?\s*)?(?:left|tersisa)\b/i);
+        const left = leftM ? (parseInt(leftM[1].replace(/[,.]/g, ''), 10) || 0) : 0;
+        cards.push({ el, type, reward, left, sig });
       }
       if (!cards.length) return { status: skipped ? 'skipped_all' : 'empty' };
-      const best = cards.sort((a, b) => b.reward - a.reward)[0];
+      const score = c => c.reward - (c.left > 0 && c.left <= 2 ? 0.00015 : 0);
+      const best = cards.sort((a, b) => (score(b) - score(a)) || (b.left - a.left))[0];
       if (minEnabled && best.reward < minValue) return { status: 'below_min', highest: best.reward };
       click(best.el);
-      return { status: 'selected', taskType: best.type, reward: best.reward, sig: best.sig };
+      return { status: 'selected', taskType: best.type, reward: best.reward, left: best.left, sig: best.sig };
     },
 
     async clickStart(minEnabled, minValue) {
@@ -302,14 +305,14 @@ export async function prPage(op, ...args) {
       };
 
       let btn = null;
-      for (const end = Date.now() + 4000; Date.now() < end;) {
+      for (const end = Date.now() + 3000; Date.now() < end;) {
         if (hasAnother()) return { status: 'has_in_progress' };
         if (/no comment texts?\s*left|every comment for this task is already taken|stok komentar habis/i.test((getP()?.innerText || '').toLowerCase())) {
           return { status: 'no_slots_trap' };
         }
         btn = findStart();
         if (btn) break;
-        await sleep(250);
+        await sleep(80);
       }
       if (!btn) return { status: 'no_start_btn' };
       if (!enabled(btn)) return { status: 'start_disabled' };
@@ -317,8 +320,8 @@ export async function prPage(op, ...args) {
       if (minEnabled && reward > 0 && reward < minValue) return { status: 'below_min' };
 
       click(btn);
-      for (const end = Date.now() + 4500; Date.now() < end;) {
-        await sleep(300);
+      for (const end = Date.now() + 4000; Date.now() < end;) {
+        await sleep(120);
         if (hasAnother()) return { status: 'has_in_progress' };
         const p = getP();
         if (TAKEN_RX.test(p?.innerText || '')) return { status: 'taken', reward };
@@ -328,15 +331,15 @@ export async function prPage(op, ...args) {
     },
 
     async handleTaken() {
-      const rightTxt = all('div, section, aside').filter(el => {
+      const getRightTxt = () => all('div, section, aside').filter(el => {
         const r = rect(el);
         return r.left >= innerWidth * 0.40 && r.width > 200 && r.height > 120;
       }).map(el => el.innerText || '').join(' ');
-      if (!TAKEN_RX.test(rightTxt)) return 'no';
+      if (!TAKEN_RX.test(getRightTxt())) return 'no';
       const next = rightBtns().find(b => /^(?:next\s+task|tugas\s+berikutnya)\b/i.test(txt(b)));
       if (!next) return 'taken';
       next.click();
-      await sleep(900);
+      await waitUntil(() => !TAKEN_RX.test(getRightTxt()), 700, 100);
       return 'next_clicked';
     },
 

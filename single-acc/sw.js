@@ -366,16 +366,16 @@ async function mainLoop(myRunId) {
         }
 
         let selRes = await runPr(pTab, 'selectNetwork', [targetNet]);
-        if (selRes !== 'clicked') { await sleep(500); selRes = await runPr(pTab, 'selectNetwork', [targetNet]); }
-        await sleep(1100);
+        if (selRes !== 'clicked') { await sleep(300); selRes = await runPr(pTab, 'selectNetwork', [targetNet]); }
+        await sleep(450);
         const fRes = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle, false]);
-        await sleep(String(fRes).startsWith('changed') ? 1400 : 800);
+        await sleep(String(fRes).startsWith('changed') ? 650 : 200);
 
         const allowedCount = ['like', 'comment', 'follow'].filter(k => allowedTypes[k]).length;
         let pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
         for (let t = 1; t < allowedCount && (!pick || ['empty', 'below_min', 'skipped_all'].includes(pick.status)); t++) {
           const fRes2 = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle + t, true]);
-          await sleep(String(fRes2).startsWith('changed') ? 1400 : 1000);
+          await sleep(String(fRes2).startsWith('changed') ? 650 : 350);
           pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
         }
 
@@ -416,18 +416,28 @@ async function mainLoop(myRunId) {
 
         emptySweeps = 0;
         currentSig = pick.sig;
-        await sleep(800);
-        const started = await runPr(pTab, 'clickStart', [prefs.minEnabled, prefs.minValue]);
+        await sleep(120);
+        let started = await runPr(pTab, 'clickStart', [prefs.minEnabled, prefs.minValue]);
+        for (let retry = 0; retry < 4 && started?.status === 'taken' && alive(); retry++) {
+          if (currentSig) skipMap[currentSig] = (skipMap[currentSig] || 0) + 2;
+          await runPr(pTab, 'handleTaken');
+          await addLog(targetNet, 'Task sudah diambil orang lain -> langsung ambil kartu berikutnya...');
+          const nextPick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
+          if (!nextPick || nextPick.status !== 'selected') { started = { status: 'taken_exhausted' }; break; }
+          currentSig = nextPick.sig;
+          await sleep(120);
+          started = await runPr(pTab, 'clickStart', [prefs.minEnabled, prefs.minValue]);
+        }
         if (!started || started.status !== 'started') {
           if (started?.status === 'has_in_progress') {
             await addLog(targetNet, 'Ada task lain menggantung -> membuka task tersebut...', 'warn');
             await runPr(pTab, 'resumeInProgress');
             await sleep(1200);
-          } else if (started?.status === 'taken') {
-            if (currentSig) skipMap[currentSig] = (skipMap[currentSig] || 0) + 2;
-            await runPr(pTab, 'handleTaken');
+          } else if (started?.status === 'taken' || started?.status === 'taken_exhausted') {
+            if (currentSig && started.status === 'taken') skipMap[currentSig] = (skipMap[currentSig] || 0) + 2;
+            if (started.status === 'taken') await runPr(pTab, 'handleTaken');
             await addLog(targetNet, 'Task sudah diambil orang lain -> cari task berikutnya...');
-            await sleep(800);
+            await sleep(300);
           } else {
             if (currentSig) skipMap[currentSig] = (skipMap[currentSig] || 0) + (started?.status === 'no_start_btn' ? 1 : 2);
             await addLog(targetNet, `Gagal Start task (${started?.status || 'unknown'}), melewati kartu...`, 'warn');
@@ -439,7 +449,7 @@ async function mainLoop(myRunId) {
         for (let i = 0; i < 3; i++) {
           panel = await runPr(pTab, 'inspectPanel');
           if (panel?.hasActive) break;
-          await sleep(500);
+          await sleep(250);
         }
       }
 

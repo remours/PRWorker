@@ -228,16 +228,28 @@ export class PrSocialOrchestrator {
       results.push(saved);
     }
 
-    // Disable stale/mock services that no longer exist in live PR.Social /services
+    // Remove stale/mock services that no longer exist in live PR.Social /services
     if (!client.mockMode && items.length > 0) {
       const liveIds = items.map((i) => i.service_id);
-      await prisma.service.updateMany({
+      const stale = await prisma.service.findMany({
         where: {
-          enabled: true,
-          remoteServiceId: { notIn: liveIds },
+          OR: [
+            { remoteServiceId: null },
+            { remoteServiceId: { notIn: liveIds } },
+          ],
         },
-        data: { enabled: false },
+        select: { id: true },
       });
+      if (stale.length > 0) {
+        const staleIds = stale.map((s) => s.id);
+        await prisma.task.updateMany({
+          where: { serviceId: { in: staleIds } },
+          data: { serviceId: null },
+        });
+        await prisma.service.deleteMany({
+          where: { id: { in: staleIds } },
+        });
+      }
     }
 
     await prisma.activityLog.create({
