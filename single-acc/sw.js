@@ -526,7 +526,7 @@ async function mainLoop(myRunId) {
         } catch {}
       }
 
-      await sleep(randDelay(4500, 6200));
+      await sleep(randDelay(2000, 3500));
       if (!alive()) break;
 
       // 3. Cek kesiapan halaman & jalankan aksi di platform
