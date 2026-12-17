@@ -54,7 +54,7 @@ export async function prPage(op, ...args) {
   };
   const waitGone = (rx, ms) => waitUntil(() => !panels().some(el => rx.test(el.innerText || '')), ms);
 
-  const NET_RX = { ig: /\binstagram\b/i, tt: /\btiktok\b/i, x: /\b(?:twitter|x)\b/i, sc: /\bsoundcloud\b/i };
+  const NET_RX = { all: /\ball\s*networks?\b|\bsemua\s*jaringan\b/i, ig: /\binstagram\b/i, tt: /\btiktok\b/i, x: /\b(?:twitter|x)\b/i, sc: /\bsoundcloud\b/i };
   const TYPE_RX = {
     follow: /\b(?:follows?|ikuti|mengikuti)\b/i,
     like: /\b(?:likes?|suka|menyukai)\b/i,
@@ -198,6 +198,76 @@ export async function prPage(op, ...args) {
       return 'not_found';
     },
 
+    async applyAllTypeFilter() {
+      const ALL_RX = /^(?:all(?:\s+types?)?|semua(?:\s+tipe)?)$/i;
+      const selects = all('select');
+      const sel = selects.find(s => Array.from(s.options).some(o => /\b(?:follows?|likes?|comments?|shares?|ikuti|suka|komentar|bagikan)\b/i.test(o.text || ''))) || selects[0];
+      if (sel) {
+        if (ALL_RX.test((sel.options[sel.selectedIndex]?.text || '').trim())) return 'ok';
+        const opt = Array.from(sel.options).find(o => ALL_RX.test((o.text || '').trim()));
+        if (!opt) return 'ok';
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+        if (setter) setter.call(sel, opt.value); else sel.value = opt.value;
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        return 'changed';
+      }
+
+      const w = innerWidth;
+      const triggerRx = /^(?:type\s*:?\s*)?(?:all(?:\s+types?)?|follows?|likes?|(?:custom\s+)?comments?|replies|reposts?|retweets?|shares?|semua(?:\s+tipe)?|ikuti|suka|komentar|bagikan)(?:\s*\(?\s*[\d.,]+\s*\)?)?$/i;
+      const triggers = all('button, [role="button"], [role="combobox"], div').filter(el => {
+        const r = rect(el);
+        if (r.left < w * 0.18 || r.right > w * 0.72 || r.top < 80 || r.top > 450) return false;
+        if (r.width < 65 || r.width > 340 || r.height < 26 || r.height > 76) return false;
+        const t = txt(el);
+        return t && t.length <= 45 && !/\$|left|tersisa|sort|top reward|newest|oldest/i.test(t) && triggerRx.test(t);
+      }).sort((a, b) => rect(a).left - rect(b).left);
+      const rawTrigger = triggers.find(el => /^type\b/i.test(txt(el))) || triggers[0];
+      if (!rawTrigger) return 'no_dropdown';
+      const trigger = rawTrigger.tagName === 'DIV'
+        ? (rawTrigger.querySelector('button, [role="button"], [role="combobox"]') || rawTrigger)
+        : rawTrigger;
+      const shown = () => txt(rawTrigger).replace(/^type\s*:?\s*/i, '').trim();
+      if (ALL_RX.test(shown())) return 'ok';
+
+      const trigRect = rect(trigger);
+      click(trigger);
+      await sleep(350);
+
+      const optRx = /^(?:all(?:\s+types?)?|semua(?:\s+tipe)?)(?:\s*\(?\s*[\d.,]+\s*[kKmM]?\s*\)?)?(?:\s*\u2713)?$/i;
+      const notTrig = el => el !== trigger && !trigger.contains(el) && !rawTrigger.contains(el);
+      const findAllOpt = () => {
+        const sem = all('[role="option"], [role="menuitem"], [role="menuitemradio"], [data-radix-collection-item]').filter(el => {
+          const r = rect(el);
+          return notTrig(el) && r.width > 30 && r.height > 14 && optRx.test(txt(el));
+        });
+        if (sem.length) return sem.sort((a, b) => txt(a).length - txt(b).length)[0];
+        const near = all('li, button, [role="button"], a, label, div, span, p').filter(el => {
+          const r = rect(el);
+          if (!notTrig(el) || r.width < 20 || r.height < 14 || r.height > 64) return false;
+          if (r.top < trigRect.bottom - 6 || r.top > trigRect.bottom + 420) return false;
+          if (r.left < trigRect.left - 60 || r.left > trigRect.right + 20) return false;
+          return optRx.test(txt(el));
+        });
+        if (!near.length) return null;
+        const rows = near.filter(el => rect(el).width >= 100);
+        return (rows.length ? rows : near).sort((a, b) => rect(a).width * rect(a).height - rect(b).width * rect(b).height)[0];
+      };
+
+      let opt = null;
+      for (const end = Date.now() + 1200; !opt && Date.now() < end;) {
+        opt = findAllOpt();
+        if (!opt) await sleep(120);
+      }
+      if (opt) {
+        click(opt.closest('[role="option"], [role="menuitem"], [role="menuitemradio"], li, button, [role="button"], a, label') || opt);
+        await sleep(500);
+        return ALL_RX.test(shown()) ? 'changed' : 'changed_unverified';
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      return 'not_found';
+    },
+
     inspectPanel() {
       const p = rightPanel(/cancel\s*(?:this\s*)?task|keep\s+the\s+task|check\s+my\b|batal(?:kan)?\s*tugas|start|mulai/i);
       if (!p) return { hasActive: false, hasKeepPrompt: false, net: null, taskType: 'follow', isRepost: false, needsProof: false, rewardUsd: 0 };
@@ -296,7 +366,46 @@ export async function prPage(op, ...args) {
       const best = cards.sort((a, b) => (score(b) - score(a)) || (b.left - a.left))[0];
       if (minEnabled && best.reward < minValue) return { status: 'below_min', highest: best.reward };
       click(best.el);
-      return { status: 'selected', taskType: best.type, reward: best.reward, left: best.left, sig: best.sig };
+      return { status: 'selected', net: netKey, taskType: best.type, reward: best.reward, left: best.left, sig: best.sig };
+    },
+
+    pickCardAll(allowedByNet, minEnabled, minValue, skipMap) {
+      const ip = bodyTxt().toLowerCase().match(/you have another task in progress|\bopen that task\b|buka tugas (?:itu|tersebut)|\btask\s+in\s+progress\b|tugas\s+(?:sedang\s+berlangsung|dalam\s+proses)/i);
+      if (ip) return { status: 'has_in_progress', reason: ip[0] };
+
+      const w = innerWidth;
+      const els = all('button, a, div, li').filter(el => {
+        if (!enabled(el)) return false;
+        const r = rect(el);
+        if (r.left < w * 0.20 || r.right > w * 0.72 || r.height < 40 || r.height > 155 || r.width < 180) return false;
+        return ((el.innerText || '').match(/\$\s*[0-9]+(?:\.[0-9]+)?/g) || []).length === 1;
+      });
+      const unique = [];
+      for (const el of els) if (!unique.some(u => u.contains(el))) unique.push(el);
+
+      let skipped = 0;
+      const cards = [];
+      for (const el of unique) {
+        const t = (el.innerText || '').trim();
+        const net = netOf(t);
+        if (!net || !allowedByNet?.[net]) continue;
+        if (/\b0\s*(?:places?|slot|kuota)\s*(?:left|tersisa)\b|\bno\s*places?\s*left\b/i.test(t)) continue;
+        const type = typeOf(t);
+        if (!type || !allowedByNet[net][type]) continue;
+        const reward = parseUsd(t);
+        if (!(reward > 0)) continue;
+        const sig = `${net}:${type}:${reward.toFixed(4)}:${t.replace(/\s+/g, ' ').slice(0, 80)}`;
+        if ((skipMap[sig] || 0) >= 2) { skipped++; continue; }
+        const leftM = t.match(/\b(\d[\d,.]*)\s*(?:places?\s*)?(?:left|tersisa)\b/i);
+        const left = leftM ? (parseInt(leftM[1].replace(/[,.]/g, ''), 10) || 0) : 0;
+        cards.push({ el, net, type, reward, left, sig });
+      }
+      if (!cards.length) return { status: skipped ? 'skipped_all' : 'empty' };
+      const score = c => c.reward - (c.left > 0 && c.left <= 2 ? 0.00015 : 0);
+      const best = cards.sort((a, b) => (score(b) - score(a)) || (b.left - a.left))[0];
+      if (minEnabled && best.reward < minValue) return { status: 'below_min', highest: best.reward };
+      click(best.el);
+      return { status: 'selected', net: best.net, taskType: best.type, reward: best.reward, left: best.left, sig: best.sig };
     },
 
     async clickStart(minEnabled, minValue) {

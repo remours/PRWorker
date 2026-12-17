@@ -240,6 +240,7 @@ async function mainLoop(myRunId) {
   let resumeAttempts = 0;
   let stuckInProgress = 0;
   let netIdx = 0;
+  let fallbackSweepLeft = 0;
   let cycle = 0;
   let emptySweeps = 0;
   let nonFollowStreak = 0;
@@ -327,93 +328,162 @@ async function mainLoop(myRunId) {
 
         resumeAttempts = 0;
         activeFailCount = 0;
-        targetNet = enabledNets[netIdx % enabledNets.length];
-        activeNet = targetNet;
-        await saveStore({ activeNet });
 
-        if (Date.now() < (platformCooldowns[targetNet] || 0)) {
-          const leftMin = Math.max(1, Math.ceil((platformCooldowns[targetNet] - Date.now()) / 60000));
-          await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (jeda limit \u00b1${leftMin} mnt lagi), geser...`);
-          netIdx++; emptySweeps++;
-          if (emptySweeps >= enabledNets.length) {
-            await addLog('SYS', 'Semua platform sedang dalam masa jeda limit/captcha, menunggu 45 detik...', 'warn');
-            await sleep(45000);
-            emptySweeps = 0;
+        // Hitung hak aksi per platform untuk cek cepat di All networks
+        const allowedByNet = {};
+        let anyAllowed = false;
+        let allOnCooldown = true;
+        for (const n of enabledNets) {
+          if (Date.now() < (platformCooldowns[n] || 0)) {
+            allowedByNet[n] = { follow: false, like: false, comment: false, share: false };
+            continue;
           }
-          continue;
+          allOnCooldown = false;
+          const u = hourlyFollowUsed[n] || 0;
+          const m = prefs.followHourlyMax[n] ?? 10;
+          const allow = {
+            follow: prefs.types.follow && u < m && Date.now() >= (cooldowns[n] || 0),
+            like: !!prefs.types.like,
+            comment: n === 'sc' ? false : !!prefs.types.comment,
+            share: n === 'tt' && prefs.types.share !== false
+          };
+          allowedByNet[n] = allow;
+          if (allow.follow || allow.like || allow.comment || allow.share) anyAllowed = true;
         }
 
-        const hrUsed = hourlyFollowUsed[targetNet] || 0;
-        const hrMax = prefs.followHourlyMax[targetNet] ?? 10;
-        const followAllowed = prefs.types.follow && hrUsed < hrMax && Date.now() >= (cooldowns[targetNet] || 0);
-        const allowedTypes = {
-          follow: followAllowed,
-          like: !!prefs.types.like,
-          comment: targetNet === 'sc' ? false : !!prefs.types.comment,
-          share: targetNet === 'tt' && prefs.types.share !== false
-        };
-
-        if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment && !allowedTypes.share) {
-          await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (kuota follow penuh / tipe task nonaktif), geser...`);
-          netIdx++; emptySweeps++;
-          if (emptySweeps >= enabledNets.length) {
+        if (!anyAllowed) {
+          if (allOnCooldown) {
+            await addLog('SYS', 'Semua platform sedang dalam masa jeda limit/captcha, menunggu 45 detik...', 'warn');
+          } else {
             const oldest = NET_ORDER.flatMap(k => followTs[k] || []).sort((a, b) => a - b)[0];
             const waitMin = oldest ? Math.max(1, Math.ceil((oldest + HOUR_MS - Date.now()) / 60000)) : 5;
             await addLog('SYS', `Kuota follow per jam penuh di semua platform (slot baru \u00b1${waitMin} mnt lagi), jeda 45 detik...`, 'warn');
-            await sleep(45000);
-            emptySweeps = 0;
           }
+          await sleep(45000);
+          emptySweeps = 0;
+          fallbackSweepLeft = 0;
           continue;
         }
 
-        let selRes = await runPr(pTab, 'selectNetwork', [targetNet]);
-        if (selRes !== 'clicked') { await sleep(300); selRes = await runPr(pTab, 'selectNetwork', [targetNet]); }
-        await sleep(450);
-        const fRes = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle, false]);
-        await sleep(String(fRes).startsWith('changed') ? 650 : 200);
+        let pick = null;
+        let pickedFromAll = false;
+        let allowedTypes = null;
 
-        const allowedCount = ['share', 'like', 'comment', 'follow'].filter(k => allowedTypes[k]).length;
-        let pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
-        for (let t = 1; t < allowedCount && (!pick || ['empty', 'below_min', 'skipped_all'].includes(pick.status)); t++) {
-          const fRes2 = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle + t, true]);
-          await sleep(String(fRes2).startsWith('changed') ? 650 : 350);
+        // Prioritas 1: Cek "All networks" (urut reward terbesar) lebih dulu
+        if (fallbackSweepLeft <= 0) {
+          let selAll = await runPr(pTab, 'selectNetwork', ['all']);
+          if (selAll !== 'clicked') { await sleep(250); selAll = await runPr(pTab, 'selectNetwork', ['all']); }
+          if (selAll === 'clicked') {
+            await sleep(400);
+            const fAll = await runPr(pTab, 'applyAllTypeFilter');
+            await sleep(String(fAll).startsWith('changed') ? 550 : 150);
+            pick = await runPr(pTab, 'pickCardAll', [allowedByNet, prefs.minEnabled, prefs.minValue, skipMap]);
+            if (pick?.status === 'selected' && pick.net) {
+              pickedFromAll = true;
+              targetNet = pick.net;
+              activeNet = targetNet;
+              await saveStore({ activeNet });
+            } else if (pick?.status !== 'has_in_progress') {
+              await addLog('SYS', 'All networks belum ada kartu cocok -> cek tiap platform (IG -> SC)...');
+              fallbackSweepLeft = enabledNets.length;
+              pick = null;
+            }
+          } else {
+            fallbackSweepLeft = enabledNets.length;
+          }
+        }
+
+        // Prioritas 2 (Fallback): Cek per platform satu per satu (IG -> TT -> X -> SC)
+        if (!pickedFromAll && pick?.status !== 'has_in_progress') {
+          targetNet = enabledNets[netIdx % enabledNets.length];
+          activeNet = targetNet;
+          await saveStore({ activeNet });
+
+          if (Date.now() < (platformCooldowns[targetNet] || 0)) {
+            const leftMin = Math.max(1, Math.ceil((platformCooldowns[targetNet] - Date.now()) / 60000));
+            await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (jeda limit \u00b1${leftMin} mnt lagi), geser...`);
+            netIdx++; emptySweeps++;
+            if (fallbackSweepLeft > 0) fallbackSweepLeft--;
+            if (emptySweeps >= enabledNets.length) {
+              const sec = randDelay(15, 20);
+              await addLog('SYS', `Antrean semua platform kosong, tunggu ${sec} detik lalu refresh...`);
+              await sleep(sec * 1000);
+              if (alive()) await reloadTab(pTab);
+              emptySweeps = 0; fallbackSweepLeft = 0;
+            }
+            continue;
+          }
+
+          const hrUsed = hourlyFollowUsed[targetNet] || 0;
+          const hrMax = prefs.followHourlyMax[targetNet] ?? 10;
+          const followAllowed = prefs.types.follow && hrUsed < hrMax && Date.now() >= (cooldowns[targetNet] || 0);
+          allowedTypes = allowedByNet[targetNet];
+
+          if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment && !allowedTypes.share) {
+            await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (kuota follow penuh / tipe task nonaktif), geser...`);
+            netIdx++; emptySweeps++;
+            if (fallbackSweepLeft > 0) fallbackSweepLeft--;
+            if (emptySweeps >= enabledNets.length) {
+              const sec = randDelay(15, 20);
+              await addLog('SYS', `Antrean semua platform kosong, tunggu ${sec} detik lalu refresh...`);
+              await sleep(sec * 1000);
+              if (alive()) await reloadTab(pTab);
+              emptySweeps = 0; fallbackSweepLeft = 0;
+            }
+            continue;
+          }
+
+          let selRes = await runPr(pTab, 'selectNetwork', [targetNet]);
+          if (selRes !== 'clicked') { await sleep(300); selRes = await runPr(pTab, 'selectNetwork', [targetNet]); }
+          await sleep(450);
+          const fRes = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle, false]);
+          await sleep(String(fRes).startsWith('changed') ? 650 : 200);
+
+          const allowedCount = ['share', 'like', 'comment', 'follow'].filter(k => allowedTypes[k]).length;
           pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
+          for (let t = 1; t < allowedCount && (!pick || ['empty', 'below_min', 'skipped_all'].includes(pick.status)); t++) {
+            const fRes2 = await runPr(pTab, 'applyTypeFilter', [allowedTypes, cycle + t, true]);
+            await sleep(String(fRes2).startsWith('changed') ? 650 : 350);
+            pick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
+          }
+
+          if (!pick || (pick.status !== 'selected' && pick.status !== 'has_in_progress')) {
+            const note = pick?.status === 'skipped_all'
+              ? ' (task tersisa sudah di-skip)'
+              : (!followAllowed && prefs.types.follow ? ` (kuota follow jam ini ${hrUsed}/${hrMax})` : '');
+            await addLog(targetNet, `Tidak ada task cocok di ${NET_LABELS[targetNet]}${note} [net: ${selRes}, filter: ${fRes}], geser...`);
+            netIdx++; emptySweeps++;
+            if (fallbackSweepLeft > 0) fallbackSweepLeft--;
+            if (emptySweeps >= enabledNets.length) {
+              const sec = randDelay(15, 20);
+              await addLog('SYS', `Antrean semua platform kosong, tunggu ${sec} detik lalu refresh...`);
+              await sleep(sec * 1000);
+              if (alive()) await reloadTab(pTab);
+              emptySweeps = 0; fallbackSweepLeft = 0;
+            }
+            continue;
+          }
         }
 
         if (pick?.status === 'has_in_progress') {
           stuckInProgress++;
           const res = await runPr(pTab, 'resumeInProgress');
+          const logNet = targetNet || activeNet || 'SYS';
           if (stuckInProgress >= 6) {
-            await addLog(targetNet, `Task menggantung tidak bisa dibuka ${stuckInProgress}x (${pick.reason || '-'}) -> reload & geser platform...`, 'warn');
+            await addLog(logNet, `Task menggantung tidak bisa dibuka ${stuckInProgress}x (${pick.reason || '-'}) -> reload & geser platform...`, 'warn');
             await reloadTab(pTab);
-            stuckInProgress = 0; netIdx++;
+            stuckInProgress = 0; netIdx++; fallbackSweepLeft = 0;
             await sleep(1500);
           } else if (stuckInProgress % 3 === 0) {
-            await addLog(targetNet, `Task menggantung belum terbuka (${stuckInProgress}x) -> reload PR.Social...`, 'warn');
+            await addLog(logNet, `Task menggantung belum terbuka (${stuckInProgress}x) -> reload PR.Social...`, 'warn');
             await reloadTab(pTab);
           } else {
-            await addLog(targetNet, `Membuka task yang masih menggantung di PR.Social... (${res?.clicked || 'tombol tidak ditemukan'})`, 'warn');
+            await addLog(logNet, `Membuka task yang masih menggantung di PR.Social... (${res?.clicked || 'tombol tidak ditemukan'})`, 'warn');
             await sleep(1200);
           }
           continue;
         }
         stuckInProgress = 0;
-
-        if (!pick || pick.status !== 'selected') {
-          const note = pick?.status === 'skipped_all'
-            ? ' (task tersisa sudah di-skip)'
-            : (!followAllowed && prefs.types.follow ? ` (kuota follow jam ini ${hrUsed}/${hrMax})` : '');
-          await addLog(targetNet, `Tidak ada task cocok di ${NET_LABELS[targetNet]}${note} [net: ${selRes}, filter: ${fRes}], geser...`);
-          netIdx++; emptySweeps++;
-          if (emptySweeps >= enabledNets.length) {
-            const sec = randDelay(15, 20);
-            await addLog('SYS', `Antrean semua platform kosong, tunggu ${sec} detik lalu refresh...`);
-            await sleep(sec * 1000);
-            if (alive()) await reloadTab(pTab);
-            emptySweeps = 0;
-          }
-          continue;
-        }
 
         emptySweeps = 0;
         currentSig = pick.sig;
@@ -423,8 +493,15 @@ async function mainLoop(myRunId) {
           if (currentSig) skipMap[currentSig] = (skipMap[currentSig] || 0) + 2;
           await runPr(pTab, 'handleTaken');
           await addLog(targetNet, 'Task sudah diambil orang lain -> langsung ambil kartu berikutnya...');
-          const nextPick = await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
+          const nextPick = pickedFromAll
+            ? await runPr(pTab, 'pickCardAll', [allowedByNet, prefs.minEnabled, prefs.minValue, skipMap])
+            : await runPr(pTab, 'pickCard', [targetNet, prefs.minEnabled, prefs.minValue, allowedTypes, skipMap]);
           if (!nextPick || nextPick.status !== 'selected') { started = { status: 'taken_exhausted' }; break; }
+          if (pickedFromAll && nextPick.net) {
+            targetNet = nextPick.net;
+            activeNet = targetNet;
+            await saveStore({ activeNet });
+          }
           currentSig = nextPick.sig;
           await sleep(120);
           started = await runPr(pTab, 'clickStart', [prefs.minEnabled, prefs.minValue]);
@@ -438,14 +515,18 @@ async function mainLoop(myRunId) {
             if (currentSig && started.status === 'taken') skipMap[currentSig] = (skipMap[currentSig] || 0) + 2;
             if (started.status === 'taken') await runPr(pTab, 'handleTaken');
             await addLog(targetNet, 'Task sudah diambil orang lain -> cari task berikutnya...');
+            if (pickedFromAll && started.status === 'taken_exhausted') fallbackSweepLeft = enabledNets.length;
             await sleep(300);
           } else {
             if (currentSig) skipMap[currentSig] = (skipMap[currentSig] || 0) + (started?.status === 'no_start_btn' ? 1 : 2);
             await addLog(targetNet, `Gagal Start task (${started?.status || 'unknown'}), melewati kartu...`, 'warn');
-            netIdx++;
+            if (!pickedFromAll) netIdx++;
           }
           continue;
         }
+
+        // Begitu task berhasil diambil, siklus berikutnya kembali prioritaskan All networks
+        fallbackSweepLeft = 0;
 
         for (let i = 0; i < 3; i++) {
           panel = await runPr(pTab, 'inspectPanel');
