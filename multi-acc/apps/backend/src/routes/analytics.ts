@@ -1,5 +1,7 @@
 import { Router, Request, Response } from 'express';
+import prisma from '../db';
 import { AnalyticsService } from '../services/analyticsService';
+import { broadcastStats } from '../socket';
 import { LogQuerySchema } from '@pr-worker/shared';
 
 const router = Router();
@@ -62,6 +64,21 @@ router.get('/logs/export', async (req: Request, res: Response) => {
     res.send(csvContent);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Export failed';
+    res.status(500).json({ success: false, error: msg });
+  }
+});
+
+/**
+ * DELETE /api/v1/analytics/logs
+ * Clear all activity logs (keeps accounts, tasks, and earnings intact)
+ */
+router.delete('/logs', async (_req: Request, res: Response) => {
+  try {
+    const deleted = await prisma.activityLog.deleteMany({});
+    await broadcastStats();
+    res.json({ success: true, deleted: deleted.count });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Failed to clear logs';
     res.status(500).json({ success: false, error: msg });
   }
 });

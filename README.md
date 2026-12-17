@@ -14,8 +14,9 @@ PRWorker/
 ├── single-acc/    # Ekstensi Chrome/Edge (Auto Task: IG, TikTok, X, SoundCloud)
 ├── multi-acc/     # Auto Task Multi-Acc (Backend + Dashboard + Playwright Worker)
 ├── setup.bat      # Instalasi & persiapan awal (cukup 1x di awal)
-├── start.bat      # Menyalakan Multi-Acc Studio harian
+├── start.bat      # Menyalakan Multi-Acc harian
 ├── update.bat     # Menarik update terbaru dari GitHub
+├── uninstall.bat  # Uninstall bot saja atau uninstall full (+ Node.js & Git)
 └── .gitignore     # Melindungi .env, database SQLite, dan sesi/cookie login
 ```
 
@@ -73,6 +74,16 @@ Jika ada pembaruan kode dari laptop utama:
 2. Klik 2x **`update.bat`** (otomatis `git pull origin main`, `npm install`, `generate`, dan `migrate` tanpa menghapus `.env`, database, atau cookie login).
 3. Untuk **`single-acc`**, buka `edge://extensions` lalu klik tombol **Reload (↻)** pada ekstensi **Auto Task**.
 4. Nyalakan lagi **`start.bat`** untuk **`multi-acc`**.
+
+---
+
+## Cara Uninstall
+
+Klik 2x **`uninstall.bat`** lalu pilih:
+- **[1] Uninstall Bot Saja** — menghapus `node_modules`, build, database `dev.db`, `.env`, cookie/profil IG (`data/`), shortcut Startup, serta opsi hapus folder `PRWorker` *(Node.js & Git tetap terpasang)*.
+- **[2] Uninstall Full** — melakukan semua pembersihan bot + menghapus cache npm serta meng-uninstall **Node.js** dan **Git**.
+
+*(Untuk `single-acc`, hapus manual lewat `edge://extensions` → **Remove** pada Auto Task.)*
 
 ---
 

@@ -9,6 +9,7 @@ import {
   Search,
   Download,
   RefreshCw,
+  Trash2,
   ChevronDown,
   ChevronRight,
   Loader2,
@@ -17,12 +18,13 @@ import { format } from 'date-fns';
 
 export function Logs() {
   const t = useT();
-  const { logs: liveLogs } = useActivityStore();
+  const { logs: liveLogs, setLogs: setLiveLogs } = useActivityStore();
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 50;
   const [loading, setLoading] = useState(true);
+  const [clearing, setClearing] = useState(false);
 
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState('ALL');
@@ -75,6 +77,22 @@ export function Logs() {
     window.open(`/api/v1/analytics/logs/export?${params.toString()}`, '_blank');
   }
 
+  async function handleClearLogs() {
+    if (clearing || !window.confirm(t.logs.clearConfirm)) return;
+    try {
+      setClearing(true);
+      await api.delete('/analytics/logs');
+      setLogs([]);
+      setLiveLogs([]);
+      setTotal(0);
+      setPage(1);
+      setExpandedId(null);
+      await fetchOverview();
+    } finally {
+      setClearing(false);
+    }
+  }
+
   function renderLevelBadge(level: string) {
     if (level === 'ERROR') return <span className="badge-danger font-mono">ERROR</span>;
     if (level === 'WARN') return <span className="badge-warn font-mono">WARN</span>;
@@ -107,6 +125,14 @@ export function Logs() {
               className="btn-surface text-xs sm:text-sm"
             >
               <RefreshCw size={14} /> {t.logs.refresh}
+            </button>
+            <button
+              type="button"
+              onClick={handleClearLogs}
+              disabled={clearing}
+              className="btn-danger-outline text-xs sm:text-sm"
+            >
+              {clearing ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />} {t.logs.clearLogs}
             </button>
             <button
               type="button"

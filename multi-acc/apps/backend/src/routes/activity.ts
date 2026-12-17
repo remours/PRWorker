@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import prisma from '../db';
+import { broadcastStats } from '../socket';
 import { PaginationSchema } from '@pr-worker/shared';
 
 const router = Router();
@@ -31,6 +32,17 @@ router.get('/', async (req: Request, res: Response) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, error: 'Failed to fetch activity' });
+  }
+});
+
+/** DELETE /api/v1/activity */
+router.delete('/', async (_req: Request, res: Response) => {
+  try {
+    const deleted = await prisma.activityLog.deleteMany({});
+    await broadcastStats();
+    res.json({ success: true, deleted: deleted.count });
+  } catch {
+    res.status(500).json({ success: false, error: 'Failed to clear activity' });
   }
 });
 
