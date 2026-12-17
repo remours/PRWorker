@@ -4,7 +4,100 @@ title PRWorker - Instalasi Awal (Setup)
 cd /d "%~dp0"
 
 echo ========================================================
-echo   PRWorker - Persiapan & Instalasi Awal (1x di awal)
+echo   PRWorker - Persiapan ^& Instalasi Awal ^(1x di awal^)
+echo ========================================================
+echo.
+echo Pilih mode instalasi yang diinginkan:
+echo.
+echo   [1] Single-Acc saja   ^(Ekstensi Auto Task Edge/Chrome^)
+echo       - Ringan, TANPA instal Node.js / npm / database.
+echo.
+echo   [2] Keduanya          ^(Single-Acc + Multi-Acc API Worker^)
+echo       - Instal Node.js LTS ^(jika belum^), dependencies, .env, ^& SQLite.
+echo.
+echo   [0] Batal / Keluar
+echo.
+set /p MODE="Masukkan pilihan [1 / 2 / 0]: "
+
+if "%MODE%"=="1" goto :setup_single
+if "%MODE%"=="2" goto :setup_both
+if "%MODE%"=="0" exit /b 0
+
+echo.
+echo [ERROR] Pilihan tidak valid. Jalankan ulang setup.bat dan pilih 1, 2, atau 0.
+pause
+exit /b 1
+
+:: ========================================================
+:: MODE 1: SINGLE-ACC SAJA (TANPA NODE.JS)
+:: ========================================================
+:setup_single
+echo.
+echo ========================================================
+echo   Mode: Instalasi Single-Acc Saja ^(Ekstensi Browser^)
+echo ========================================================
+echo.
+
+if not exist "%~dp0single-acc\manifest.json" (
+    echo [ERROR] Folder single-acc\manifest.json tidak ditemukan!
+    pause
+    exit /b 1
+)
+
+echo [1/2] Memeriksa kelengkapan file ekstensi single-acc...
+for %%F in (manifest.json sw.js pr.js platforms.js popup.html popup.js) do (
+    if not exist "%~dp0single-acc\%%F" (
+        echo [ERROR] File single-acc\%%F tidak ditemukan!
+        pause
+        exit /b 1
+    )
+)
+echo      OK - Semua file ekstensi Auto Task lengkap.
+echo.
+
+echo [2/2] Memeriksa Git ^(opsional, untuk update.bat^)...
+where git >nul 2>&1
+if errorlevel 1 (
+    echo      [INFO] Git belum terpasang ^(opsional, hanya perlu jika ingin pakai update.bat^).
+    echo             Unduh di: https://git-scm.com/downloads
+) else (
+    for /f "tokens=*" %%g in ('git --version') do echo      OK - %%g
+)
+echo.
+
+:: Salin path folder single-acc ke clipboard agar tinggal paste saat Load unpacked
+set "SINGLE_DIR=%~dp0single-acc"
+<nul set /p="%SINGLE_DIR%" | clip >nul 2>&1
+
+echo ========================================================
+echo   SINGLE-ACC SIAP DIPASANG!
+echo ========================================================
+echo.
+echo Folder ekstensi ^(sudah otomatis disalin ke clipboard^):
+echo   %SINGLE_DIR%
+echo.
+echo Langkah pasang di Microsoft Edge / Google Chrome:
+echo   1. Buka  edge://extensions  ^(atau chrome://extensions^)
+echo   2. Nyalakan "Developer mode" ^(Mode pengembang^)
+echo   3. Klik "Load unpacked" ^(Muat yang belum dikemas^)
+echo   4. Paste alamat folder di atas ^(Ctrl+V^) lalu klik Select Folder
+echo   5. Login PR.Social, IG, TikTok, X, ^& SoundCloud di browser yang sama
+echo.
+set /p OPEN_EDGE="Buka halaman edge://extensions sekarang? (Y/N): "
+if /I "!OPEN_EDGE!"=="Y" (
+    start "" msedge "edge://extensions" >nul 2>&1
+)
+echo.
+pause
+exit /b 0
+
+:: ========================================================
+:: MODE 2: KEDUANYA (SINGLE-ACC + MULTI-ACC)
+:: ========================================================
+:setup_both
+echo.
+echo ========================================================
+echo   Mode: Instalasi Lengkap ^(Single-Acc + Multi-Acc^)
 echo ========================================================
 echo.
 
@@ -31,7 +124,7 @@ if errorlevel 1 (
             winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
             echo.
             echo Node.js selesai dipasang. TUTUP jendela ini lalu jalankan setup.bat sekali lagi
-            echo supaya PATH Node.js terbaca oleh Windows.
+            echo ^(pilih opsi [2]^) supaya PATH Node.js terbaca oleh Windows.
             pause
             exit /b 0
         )
@@ -68,7 +161,7 @@ if not exist "%~dp0multi-acc\package.json" (
 
 cd /d "%~dp0multi-acc"
 
-echo [2/5] Memasang dependencies ^(npm install^)...
+echo [2/5] Memasang dependencies multi-acc ^(npm install^)...
 call npm install
 if errorlevel 1 goto :error
 echo.
@@ -96,7 +189,7 @@ if errorlevel 1 goto :error
 echo.
 
 echo ========================================================
-echo   INSTALASI AWAL SELESAI!
+echo   INSTALASI LENGKAP SELESAI!
 echo ========================================================
 echo.
 echo Langkah berikutnya:

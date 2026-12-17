@@ -9,17 +9,10 @@ echo ========================================================
 echo   ^(Data lokal .env, database dev.db, dan cookie IG aman^)
 echo.
 
-:: Cek Git & Node.js
+:: Cek Git
 where git >nul 2>&1
 if errorlevel 1 (
     echo [ERROR] Git belum terpasang. Pasang dulu dari https://git-scm.com/downloads
-    pause
-    exit /b 1
-)
-
-where node >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] Node.js belum terpasang. Jalankan setup.bat terlebih dahulu.
     pause
     exit /b 1
 )
@@ -29,6 +22,29 @@ echo [1/4] Menarik kode terbaru ^(git pull origin main^)...
 git pull origin main
 if errorlevel 1 goto :error
 echo.
+
+:: Cek apakah Multi-Acc terpasang di mesin ini
+if not exist "%~dp0multi-acc\node_modules" (
+    echo [INFO] Multi-Acc tidak terpasang ^(mode Single-Acc saja^).
+    echo        Melewati instalasi dependencies Node.js / Prisma.
+    echo.
+    echo ========================================================
+    echo   UPDATE SINGLE-ACC SELESAI!
+    echo ========================================================
+    echo   Buka edge://extensions lalu klik Reload pada Auto Task.
+    echo   ^(Jika nanti ingin pasang Multi-Acc, jalankan setup.bat pilih [2]^)
+    echo.
+    pause
+    exit /b 0
+)
+
+where node >nul 2>&1
+if errorlevel 1 (
+    echo [PERINGATAN] Node.js tidak ditemukan, update Multi-Acc dilewati.
+    echo              Update Single-Acc sudah selesai ^(tinggal Reload di edge://extensions^).
+    pause
+    exit /b 0
+)
 
 :: 2. Update dependencies multi-acc
 cd /d "%~dp0multi-acc"

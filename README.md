@@ -42,17 +42,15 @@ cd C:\
 git clone https://github.com/remours/PRWorker.git
 ```
 
-### 2. Jalankan Instalasi Awal (`multi-acc`)
-Buka folder `C:\PRWorker` lalu klik 2x **`setup.bat`**. Skrip akan otomatis:
-1. Mengecek **Node.js v20+** dan **Git**.
-2. Menjalankan `npm install`.
-3. Membuat `multi-acc\apps\backend\.env` dari `.env.example` *(tidak menimpa `.env` yang sudah ada)*.
-4. Menjalankan `prisma generate` dan `prisma migrate`.
+### 2. Jalankan Instalasi Awal (`setup.bat`)
+Buka folder `C:\PRWorker` lalu klik 2x **`setup.bat`** dan pilih mode yang diinginkan:
+- **`[1] Single-Acc saja`** — ringan, **tanpa perlu instal Node.js/npm/database**. Skrip mengecek kelengkapan ekstensi, menyalin path `single-acc` ke clipboard, dan bisa langsung membuka `edge://extensions`.
+- **`[2] Keduanya (Single-Acc + Multi-Acc)`** — mengecek/memasang **Node.js LTS v20+** dan **Git**, menjalankan `npm install`, membuat `multi-acc\apps\backend\.env` dari `.env.example`, serta menjalankan `prisma generate` dan `prisma migrate`.
 
 ### 3. Pasang Ekstensi (`single-acc`)
 1. Buka `edge://extensions` (atau `chrome://extensions`).
 2. Aktifkan **Developer mode** (Mode pengembang).
-3. Klik **Load unpacked**, lalu pilih folder `C:\PRWorker\single-acc`.
+3. Klik **Load unpacked**, lalu pilih (atau paste) folder `C:\PRWorker\single-acc`.
 4. Login ke `pr.social`, Instagram, TikTok, X, dan SoundCloud di profil browser yang sama.
 
 ---
