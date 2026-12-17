@@ -147,16 +147,17 @@ async function ttPage(op, ...args) {
 
   const CAPTCHA = '#captcha-verify-container-main-page, [id*="captcha_verify"], .secsdk-captcha-wrapper';
   const FOLLOW_SEL = '[data-e2e="follow-button"], [data-e2e="user-follow"], [data-e2e="browse-follow"]';
-  const ANY_BTN = /^(follow|follow back|following|friends|requested|ikuti|ikuti balik|mengikuti|teman|diminta)$/i;
+  const ANY_BTN = /^\+?\s*(follow|follow back|following|friends|requested|ikuti|ikuti balik|mengikuti|teman|diminta)$/i;
   const DONE_RX = /^(following|friends|requested|mengikuti|teman|diminta)$/i;
-  const GONE_RX = /(video\s*isn['\u2019]?t\s*available|this\s*video\s*is\s*currently\s*unavailable|video\s*(?:is\s*)?unavailable|couldn['\u2019]?t\s*find\s*this\s*(?:account|video|page)|account\s*not\s*found|user\s*not\s*found|page\s*not\s*(?:available|found)|this\s*video\s*is\s*private|content\s*isn['\u2019]?t\s*available|not\s*available\s*in\s*your\s*country|age-?restricted|account\s*(?:was|has\s*been)\s*banned|video\s*tidak\s*tersedia|akun\s*tidak\s*ditemukan|tidak\s*dapat\s*menemukan\s*(?:akun|video|halaman)\s*ini|halaman\s*tidak\s*tersedia|video\s*ini\s*bersifat\s*pribadi|akun\s*(?:ini\s*)?diblokir)/i;
+  const GONE_RX = /(video\s*isn['\u2019]?t\s*available|this\s*video\s*is\s*currently\s*unavailable|video\s*(?:is\s*)?unavailable|live\s*(?:has\s*)?ended|this\s*live\s*(?:has\s*)?ended|live\s*telah\s*berakhir|couldn['\u2019]?t\s*find\s*this\s*(?:account|video|page)|account\s*not\s*found|user\s*not\s*found|page\s*not\s*(?:available|found)|this\s*video\s*is\s*private|content\s*isn['\u2019]?t\s*available|not\s*available\s*in\s*your\s*country|age-?restricted|account\s*(?:was|has\s*been)\s*banned|video\s*tidak\s*tersedia|akun\s*tidak\s*ditemukan|tidak\s*dapat\s*menemukan\s*(?:akun|video|halaman)\s*ini|halaman\s*tidak\s*tersedia|video\s*ini\s*bersifat\s*pribadi|akun\s*(?:ini\s*)?diblokir)/i;
   const isBlocked = () => { const c = document.querySelector(CAPTCHA); return !!(c && c.offsetParent !== null); };
   const btnTxt = b => (b?.innerText || '').trim();
 
   const ops = {
     ready() {
       if (isBlocked()) return 'limit';
-      if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], [data-e2e="share-btn"], [data-e2e="browse-share-btn"], [data-e2e="share-icon"], [data-e2e="browse-share-icon"]`)) return 'ready';
+      if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], [data-e2e*="share" i]`)) return 'ready';
+      if (/\/live(?:\/|$)/i.test(location.pathname) && document.querySelector('video')) return 'ready';
       if (all('button').some(b => ANY_BTN.test(btnTxt(b)))) return 'ready';
       return GONE_RX.test(body()) ? 'invalid' : null;
     },
@@ -264,6 +265,13 @@ async function ttPage(op, ...args) {
       if (isBlocked()) return 'rate_limited';
       const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
       const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+      const fireHover = el => {
+        if (!el) return;
+        const r = rect(el);
+        const o = { bubbles: true, cancelable: true, view: window, clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) };
+        try { ['pointerover', 'pointerenter'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+        ['mouseover', 'mouseenter'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+      };
       const fireClick = el => {
         if (!el) return;
         const r = rect(el);
@@ -273,7 +281,7 @@ async function ttPage(op, ...args) {
         if (typeof el.click === 'function') el.click();
         else el.dispatchEvent(new MouseEvent('click', o));
       };
-      const findCopyBtn = () => all('[data-e2e="share-copy-link"], [data-e2e="video-share-copy"], [data-e2e="browse-copy"], [data-e2e*="copy-link" i]').find(isVis)
+      const findCopyBtn = () => all('[data-e2e="share-copy-link"], [data-e2e="video-share-copy"], [data-e2e="browse-copy"], [data-e2e*="copy-link" i], [data-e2e*="copy" i]').find(el => isVis(el) && /copy|salin/i.test((txt(el) + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-e2e') || ''))))
         || all('button, a, [role="menuitem"], [role="button"], span, div').find(el => {
           if (!isVis(el) || el.closest('[data-e2e="comment-list"]')) return false;
           const r = rect(el);
@@ -281,14 +289,38 @@ async function ttPage(op, ...args) {
           return /^(?:copy\s*link|salin\s*tautan)$/i.test(txt(el)) || /^(?:copy\s*link|salin\s*tautan)$/i.test((el.getAttribute('aria-label') || '').trim());
         })
         || null;
-      const hasShareMenu = () => all('[role="dialog"], [role="menu"], [data-e2e*="share" i], div[class*="Share" i]').some(el => {
+      const hasShareMenu = () => all('[role="dialog"], [role="menu"], [data-e2e*="share" i], div[class*="Share" i], div[class*="Popover" i]').some(el => {
         if (!isVis(el) || el.closest('[data-e2e="comment-list"]')) return false;
         const r = rect(el);
         if (r.width < 110 || r.height < 55) return false;
-        return /(?:copy\s*link|salin\s*tautan|send\s*to|kirim\s*ke|embed|sematkan|whatsapp|facebook|repost)/i.test(el.innerText || '');
+        return /(?:copy\s*link|salin\s*tautan|send\s*to|kirim\s*ke|share\s*to|bagikan\s*ke|embed|sematkan|whatsapp|facebook|telegram|twitter|repost)/i.test(el.innerText || '');
       });
-      const findShareBtn = () => all('[data-e2e="share-btn"], [data-e2e="browse-share-btn"], [data-e2e="share-icon"], [data-e2e="browse-share-icon"], [data-e2e="video-share-btn"], button[aria-label*="share" i], button[aria-label*="bagikan" i]')
-        .find(el => isVis(el) && !el.closest('[data-e2e="comment-list"]')) || null;
+      const findLiveShareNearFollow = () => {
+        const fBtn = all('button, [role="button"]').find(b => {
+          if (!isVis(b)) return false;
+          const r = rect(b);
+          return r.top >= 0 && r.top <= 240 && ANY_BTN.test(btnTxt(b));
+        });
+        if (!fBtn) return null;
+        const fr = rect(fBtn);
+        const fy = fr.top + fr.height / 2;
+        return all('button, [role="button"], a, div, span').filter(el => {
+          if (!isVis(el) || el === fBtn || fBtn.contains(el) || el.contains(fBtn)) return false;
+          const r = rect(el);
+          if (r.width < 18 || r.width > 64 || r.height < 18 || r.height > 64) return false;
+          if (r.left < fr.right - 4 || r.left > fr.right + 140) return false;
+          if (Math.abs((r.top + r.height / 2) - fy) > 36) return false;
+          return !!el.querySelector('svg') && !txt(el);
+        }).sort((a, b) => rect(a).left - rect(b).left)[0] || null;
+      };
+      const findShareBtn = () => all('[data-e2e="share-btn"], [data-e2e="browse-share-btn"], [data-e2e="share-icon"], [data-e2e="browse-share-icon"], [data-e2e="video-share-btn"], [data-e2e*="live-share" i], [data-e2e*="share" i], button[aria-label*="share" i], [role="button"][aria-label*="share" i], button[aria-label*="bagikan" i], [role="button"][aria-label*="bagikan" i], [title*="share" i], [title*="bagikan" i]')
+        .find(el => {
+          if (!isVis(el) || el.closest('[data-e2e="comment-list"]')) return false;
+          const r = rect(el);
+          return r.width <= 180 && r.height <= 90;
+        })
+        || findLiveShareNearFollow()
+        || null;
 
       let target = null;
       for (const end = Date.now() + 8000; !target && Date.now() < end;) {
@@ -308,16 +340,22 @@ async function ttPage(op, ...args) {
       const btn = target.closest('button, [role="button"]') || target;
       try { btn.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
       await sleep(250);
-      fireClick(btn);
 
-      let copyBtn = null;
-      let menuShown = false;
-      for (const end = Date.now() + 3000; Date.now() < end;) {
-        await sleep(220);
-        if (isBlocked()) return 'rate_limited';
-        copyBtn = findCopyBtn();
-        if (copyBtn) break;
-        if (hasShareMenu()) menuShown = true;
+      // Hover dulu (di TikTok web & LIVE, hover saja sering sudah membuka popover Share)
+      fireHover(btn);
+      await sleep(450);
+
+      let copyBtn = findCopyBtn();
+      let menuShown = hasShareMenu();
+      if (!copyBtn && !menuShown) {
+        fireClick(btn);
+        for (const end = Date.now() + 2600; Date.now() < end;) {
+          await sleep(220);
+          if (isBlocked()) return 'rate_limited';
+          copyBtn = findCopyBtn();
+          if (copyBtn) break;
+          if (hasShareMenu()) { menuShown = true; break; }
+        }
       }
 
       if (copyBtn) {
