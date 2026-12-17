@@ -1023,7 +1023,12 @@ export class PrSocialOrchestrator {
 
     // 3b. Unverified execution failure (button_not_found / failed) -> release order cleanly so it never sticks in PROCESSING
     if (!result.verified) {
-      const reason = `Eksekusi belum terverifikasi (${outcome}) — order dilepas (/ignore)`;
+      const evUrl = typeof result.evidence?.finalUrl === 'string' ? ` | url=${result.evidence.finalUrl}` : '';
+      const evSnip = typeof result.evidence?.pageSnippet === 'string' && result.evidence.pageSnippet
+        ? ` | page="${result.evidence.pageSnippet.slice(0, 90)}"`
+        : '';
+      const accTag = task.assignedAccount ? `@${task.assignedAccount} ` : '';
+      const reason = `${accTag}Eksekusi belum terverifikasi (${outcome}${evUrl}${evSnip}) — order dilepas (/ignore)`;
       if (task.externalOrderId && task.assignedAccount) {
         const client = await ApiConfigService.getClient();
         await client.ignoreOrder(task.externalOrderId, task.assignedAccount).catch(() => {});

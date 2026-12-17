@@ -313,7 +313,8 @@ export class InstagramExecutor {
           timeout: 25_000,
         });
 
-        await sleep(1400);
+        await sleep(1600);
+        await this.dismissCommonPopups(page);
 
         const httpStatus = navResponse?.status() ?? 200;
         const pageState = await this.inspectPageState(page);
@@ -386,13 +387,27 @@ export class InstagramExecutor {
         }
 
         if (actionOutcome === 'button_not_found') {
-          // Tolerance retry once with reload (for slow network/CSR)
-          log('Tombol aksi belum terlihat — mencoba muat ulang 1x...');
+          // Tolerance retry once with reload (for slow network/CSR or popup)
+          log('Tombol aksi belum terlihat — mencoba tutup popup & muat ulang 1x...');
           await page.reload({ waitUntil: 'domcontentloaded', timeout: 25_000 }).catch(() => {});
           await sleep(2500);
+          await this.dismissCommonPopups(page);
           const retryState = await this.inspectPageState(page);
-          if (retryState === 'broken_link') {
-            actionOutcome = 'broken_link';
+          if (
+            retryState === 'broken_link' ||
+            retryState === 'login_required' ||
+            retryState === 'checkpoint_required' ||
+            retryState === 'rate_limited'
+          ) {
+            return {
+              verified: false,
+              action,
+              targetUrl,
+              timestamp: new Date().toISOString(),
+              outcome: retryState,
+              evidence: { username, httpStatus, finalUrl: page.url(), retryState },
+              log: logs.join('\n'),
+            };
           } else {
             actionOutcome =
               action === 'like' || action === 'confirm_post'
@@ -400,6 +415,13 @@ export class InstagramExecutor {
                 : await this.performFollowAction(page, () => apiRateLimited);
           }
         }
+
+        const pageSnippet =
+          actionOutcome === 'button_not_found'
+            ? await page
+                .evaluate(() => (document.body?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 140))
+                .catch(() => '')
+            : '';
 
         // Persist refreshed cookies back to backend session file
         const latestCookies = await context.cookies('https://www.instagram.com').catch(() => []);
@@ -410,7 +432,7 @@ export class InstagramExecutor {
         const isSuccess =
           actionOutcome === 'followed' || actionOutcome === 'liked' || actionOutcome === 'already';
 
-        log(`Hasil eksekusi ${action}: ${actionOutcome}`);
+        log(`Hasil eksekusi ${action}: ${actionOutcome}${pageSnippet ? ` | ${pageSnippet}` : ''}`);
 
         return {
           verified: isSuccess,
@@ -423,6 +445,7 @@ export class InstagramExecutor {
             httpStatus,
             finalUrl: page.url(),
             apiRateLimited,
+            ...(pageSnippet ? { pageSnippet } : {}),
             reportedBy: 'playwright-executor',
           },
           log: logs.join('\n'),
@@ -447,12 +470,38 @@ export class InstagramExecutor {
     }
   }
 
+  private static async dismissCommonPopups(page: Page): Promise<void> {
+    try {
+      const clicked = await page.evaluate(() => {
+        const rx = /^(?:allow all cookies|accept all|izinkan semua cookie|terima semua|not now|lain kali|nanti saja|dismiss|tutup|ok|oke)$/i;
+        const btns = Array.from(document.querySelectorAll('button, [role="button"]'));
+        for (const btn of btns) {
+          const t = ((btn as HTMLElement).innerText || btn.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!rx.test(t)) continue;
+          const r = btn.getBoundingClientRect();
+          if (r.width <= 0 || r.height <= 0) continue;
+          if (!btn.closest('[role="dialog"], [aria-modal="true"]') && !/cookies?|not now|lain kali|dismiss/i.test(t)) continue;
+          (btn as HTMLElement).click();
+          return t;
+        }
+        return null;
+      });
+      if (clicked) await sleep(900);
+    } catch {}
+  }
+
   private static async inspectPageState(
     page: Page
   ): Promise<'ok' | 'login_required' | 'checkpoint_required' | 'broken_link' | 'rate_limited'> {
     const url = page.url();
     if (url.includes('/accounts/login')) return 'login_required';
-    if (url.includes('/challenge') || url.includes('/accounts/suspended')) {
+    if (
+      url.includes('/challenge') ||
+      url.includes('/checkpoint') ||
+      url.includes('/auth_platform') ||
+      url.includes('/two_factor') ||
+      url.includes('/accounts/suspended')
+    ) {
       return 'checkpoint_required';
     }
 
