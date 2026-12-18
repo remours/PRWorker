@@ -76,7 +76,7 @@ export async function prPage(op, ...args) {
   const ANOTHER_RX = /you\s+have\s+another\s+task\s+in\s+progress|tugas\s+lain\s+(?:sedang\s+berlangsung|dalam\s+proses)/i;
   const OPEN_TASK_RX = /\bopen\s+that\s+task\b|\bbuka\s+tugas\b/i;
   const TAKEN_RX = /all\s+places\s+are\s+taken|someone\s+took\s+the\s+last\s+place|no\s+places\s+left|semua\s+(?:slot|tempat)\s+(?:sudah\s+)?(?:diambil|terisi|penuh)/i;
-  const CHECK_RX = /(?:check|confirm|periksa|cek|konfirmasi).*(?:follow|like|comment|reply|repost|retweet|share|ikuti|suka|balas|bagikan)|^(?:send(?:\s+for\s+review|\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|check|periksa|kirim(?:\s*bukti)?|konfirmasi|verifikasi)$/i;
+  const CHECK_RX = /(?:check|confirm|periksa|cek|konfirmasi).*(?:follow|like|comment|reply|repost|retweet|share|ikuti|suka|balas|bagikan)|^(?:check\s+again|cek\s+lagi|periksa\s+lagi|send(?:\s+for\s+review|\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|check|periksa|kirim(?:\s*bukti)?|konfirmasi|verifikasi)$/i;
   const SUBMIT_EXACT = /^(?:send\s+for\s+review|send(?:\s+(?:screenshot|proof))?|submit(?:\s*proof)?|confirm|kirim(?:\s*bukti)?|periksa|konfirmasi)$/i;
   const SUBMIT_LOOSE = /\bsend\s+for\s+review\b|\bsend\b|submit\s*proof|check\s*my|confirm|kirim\s*bukti|periksa|konfirmasi/i;
   const BAD_BTN = /cancel|batal|keep|link does not work|change|ubah/i;
@@ -619,10 +619,18 @@ export async function prPage(op, ...args) {
     },
 
     checkStatus() {
-      const scope = largestPanel(/confirmed|balance|review|find tasks|in\s+progress|cancel\s*task/i);
+      const scope = largestPanel(/confirmed|balance|review|find tasks|still\s+checking|check\s+again|in\s+progress|cancel\s*task/i);
       const t = (scope.innerText || '').toLowerCase();
-      return /confirmed automatically|reward is on your balance|find tasks like this|sent for review|task sent|proof sent|on review|in review|under review|being reviewed|waiting for review|awaiting review|dikirim untuk ditinjau|bukti terkirim|dikonfirmasi.*otomatis|sedang ditinjau|menunggu tinjauan|paid|dibayar/.test(t)
-        ? 'confirmed' : { pending: true };
+      if (/confirmed automatically|reward is on your balance|find tasks like this|sent for review|task sent|proof sent|on review|in review|under review|being reviewed|waiting for review|awaiting review|dikirim untuk ditinjau|bukti terkirim|dikonfirmasi.*otomatis|sedang ditinjau|menunggu tinjauan|paid|dibayar/.test(t)) {
+        return 'confirmed';
+      }
+      const m = t.match(/check\s+again\s+in\s+(\d+)\s*s|periksa\s+lagi\s+dalam\s+(\d+)\s*d/);
+      const hasStill = /still\s+checking|masih\s+memeriksa|this\s+can\s+take\s+a\s+minute/.test(t);
+      if (hasStill || m) {
+        const waitSec = m ? Math.min(60, Math.max(3, parseInt(m[1] || m[2], 10) || 25)) : 15;
+        return { checking: true, waitSec };
+      }
+      return { pending: true };
     },
 
     async cancelTask() {

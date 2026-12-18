@@ -736,17 +736,42 @@ async function mainLoop(myRunId) {
         await sleep(1000);
       }
 
-      let confirmed = (await runPr(pTab, 'checkStatus')) === 'confirmed';
+      let chkSt = await runPr(pTab, 'checkStatus');
+      let confirmed = chkSt === 'confirmed';
       if (!confirmed) {
-        const chkRes = await runPr(pTab, 'clickCheck');
+        let chkRes = await runPr(pTab, 'clickCheck');
+        const pollConfirm = async ms => {
+          for (const end = Date.now() + ms; Date.now() < end && alive();) {
+            chkSt = await runPr(pTab, 'checkStatus');
+            if (chkSt === 'confirmed') return true;
+            await sleep(500);
+          }
+          return false;
+        };
         if (chkRes === 'clicked' || upRes === 'submitted') {
-          for (const end = Date.now() + 9000; Date.now() < end && alive();) {
-            if ((await runPr(pTab, 'checkStatus')) === 'confirmed') { confirmed = true; break; }
-            await sleep(450);
+          confirmed = await pollConfirm(9000);
+        } else {
+          chkSt = await runPr(pTab, 'checkStatus');
+          confirmed = chkSt === 'confirmed';
+        }
+        // Jika PR.Social menampilkan "Still checking" + "Check again in Xs", tunggu countdown lalu klik Check again (maks 2x)
+        for (let round = 1; !confirmed && chkSt?.checking && round <= 2 && alive(); round++) {
+          const waitSec = Math.min(45, Math.max(5, Number(chkSt.waitSec) || 25));
+          await addLog(targetNet, `PR.Social masih memeriksa (Still checking) -> tunggu ${waitSec} dtk lalu Check again (${round}/2)...`);
+          for (const end = Date.now() + (waitSec + 2) * 1000; Date.now() < end && alive();) {
+            await sleep(1500);
+            chkSt = await runPr(pTab, 'checkStatus');
+            if (chkSt === 'confirmed') { confirmed = true; break; }
+            const tryAgain = await runPr(pTab, 'clickCheck');
+            if (tryAgain === 'clicked') {
+              chkRes = 'clicked';
+              confirmed = await pollConfirm(8000);
+              break;
+            }
           }
         }
         if (!confirmed) {
-          await abortTask(`Verifikasi task belum terkonfirmasi (check: ${chkRes}, upload: ${upRes || 'none'}), task dibatalkan.`, { countFail: true, penalty: 1 });
+          await abortTask(`Verifikasi task belum terkonfirmasi (check: ${chkRes}, upload: ${upRes || 'none'}), task dibatalkan & dilewati.`, { countFail: true, penalty: 2 });
           continue;
         }
       }
