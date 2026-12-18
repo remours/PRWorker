@@ -43,7 +43,7 @@ const freshStats = () => ({
   earnedMicro: 0
 });
 
-function pruneFollowTs(rawTs) {
+function pruneTs(rawTs) {
   const cutoff = Date.now() - HOUR_MS;
   const out = {};
   for (const k of NET_ORDER) out[k] = (Array.isArray(rawTs?.[k]) ? rawTs[k] : []).filter(t => typeof t === 'number' && t > cutoff);
@@ -59,7 +59,8 @@ async function getStore() {
     types: { ...DEFAULT_PREFS.types, ...p.types },
     followHourlyMax: { ...DEFAULT_PREFS.followHourlyMax, ...(p.followHourlyMax || p.followDailyMax) }
   };
-  const followTs = pruneFollowTs(raw.followTs);
+  const followTs = pruneTs(raw.followTs);
+  const commentTs = pruneTs(raw.commentTs);
   const baseStats = freshStats();
   const stats = raw.stats?.dateKey === todayKey()
     ? { ...baseStats, ...raw.stats, counts: { ...baseStats.counts, ...raw.stats.counts } }
@@ -69,7 +70,9 @@ async function getStore() {
     prefs,
     stats,
     followTs,
+    commentTs,
     hourlyFollowUsed: Object.fromEntries(NET_ORDER.map(k => [k, followTs[k].length])),
+    hourlyCommentUsed: Object.fromEntries(NET_ORDER.map(k => [k, commentTs[k].length])),
     cooldowns: { ...zeroMap(), ...raw.cooldowns },
     platformCooldowns: { ...zeroMap(), ...raw.platformCooldowns },
     running: !!raw.running,
@@ -82,7 +85,7 @@ async function getStore() {
 let storeQueue = Promise.resolve();
 function saveStore(patch) {
   const job = storeQueue.then(async () => {
-    const { hourlyFollowUsed, ...cur } = await getStore();
+    const { hourlyFollowUsed, hourlyCommentUsed, ...cur } = await getStore();
     const next = { ...cur, ...(typeof patch === 'function' ? patch(cur) : patch) };
     await chrome.storage.local.set({ [STORAGE_KEY]: next });
     chrome.runtime.sendMessage({ type: 'aio_state_updated' }).catch(() => {});
@@ -264,7 +267,7 @@ async function mainLoop(myRunId) {
   try {
     while (alive()) {
       const store = await getStore();
-      const { prefs, followTs, hourlyFollowUsed, cooldowns, platformCooldowns } = store;
+      const { prefs, followTs, commentTs, hourlyFollowUsed, hourlyCommentUsed, cooldowns, platformCooldowns } = store;
       const enabledNets = NET_ORDER.filter(n => prefs.networks[n]);
 
       if (!enabledNets.length) {
@@ -339,12 +342,13 @@ async function mainLoop(myRunId) {
             continue;
           }
           allOnCooldown = false;
-          const u = hourlyFollowUsed[n] || 0;
+          const uF = hourlyFollowUsed[n] || 0;
+          const uC = hourlyCommentUsed[n] || 0;
           const m = prefs.followHourlyMax[n] ?? 10;
           const allow = {
-            follow: prefs.types.follow && u < m && Date.now() >= (cooldowns[n] || 0),
+            follow: prefs.types.follow && uF < m && Date.now() >= (cooldowns[n] || 0),
             like: !!prefs.types.like,
-            comment: n === 'sc' ? false : !!prefs.types.comment,
+            comment: n === 'sc' ? false : (!!prefs.types.comment && uC < m),
             share: n === 'tt' && prefs.types.share !== false
           };
           allowedByNet[n] = allow;
@@ -355,9 +359,9 @@ async function mainLoop(myRunId) {
           if (allOnCooldown) {
             await addLog('SYS', 'Semua platform sedang dalam masa jeda limit/captcha, menunggu 45 detik...', 'warn');
           } else {
-            const oldest = NET_ORDER.flatMap(k => followTs[k] || []).sort((a, b) => a - b)[0];
+            const oldest = NET_ORDER.flatMap(k => [...(followTs[k] || []), ...(commentTs[k] || [])]).sort((a, b) => a - b)[0];
             const waitMin = oldest ? Math.max(1, Math.ceil((oldest + HOUR_MS - Date.now()) / 60000)) : 5;
-            await addLog('SYS', `Kuota follow per jam penuh di semua platform (slot baru \u00b1${waitMin} mnt lagi), jeda 45 detik...`, 'warn');
+            await addLog('SYS', `Kuota follow/komen per jam penuh di semua platform (slot baru \u00b1${waitMin} mnt lagi), jeda 45 detik...`, 'warn');
           }
           await sleep(45000);
           emptySweeps = 0;
@@ -415,12 +419,13 @@ async function mainLoop(myRunId) {
           }
 
           const hrUsed = hourlyFollowUsed[targetNet] || 0;
+          const hrCommUsed = hourlyCommentUsed[targetNet] || 0;
           const hrMax = prefs.followHourlyMax[targetNet] ?? 10;
           const followAllowed = prefs.types.follow && hrUsed < hrMax && Date.now() >= (cooldowns[targetNet] || 0);
           allowedTypes = allowedByNet[targetNet];
 
           if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment && !allowedTypes.share) {
-            await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (kuota follow penuh / tipe task nonaktif), geser...`);
+            await addLog(targetNet, `Melewati ${NET_LABELS[targetNet]} (kuota follow/komen penuh / tipe task nonaktif), geser...`);
             netIdx++; emptySweeps++;
             if (fallbackSweepLeft > 0) fallbackSweepLeft--;
             if (emptySweeps >= enabledNets.length) {
@@ -450,7 +455,9 @@ async function mainLoop(myRunId) {
           if (!pick || (pick.status !== 'selected' && pick.status !== 'has_in_progress')) {
             const note = pick?.status === 'skipped_all'
               ? ' (task tersisa sudah di-skip)'
-              : (!followAllowed && prefs.types.follow ? ` (kuota follow jam ini ${hrUsed}/${hrMax})` : '');
+              : ((!followAllowed && prefs.types.follow) || (targetNet !== 'sc' && prefs.types.comment && hrCommUsed >= hrMax)
+                  ? ` (jam ini F:${hrUsed}/${hrMax}${targetNet === 'sc' ? '' : ` C:${hrCommUsed}/${hrMax}`})`
+                  : '');
             await addLog(targetNet, `Tidak ada task cocok di ${NET_LABELS[targetNet]}${note} [net: ${selRes}, filter: ${fRes}], geser...`);
             netIdx++; emptySweeps++;
             if (fallbackSweepLeft > 0) fallbackSweepLeft--;
@@ -750,13 +757,17 @@ async function mainLoop(myRunId) {
           cur.stats.counts[targetNet][taskType] = (cur.stats.counts[targetNet][taskType] || 0) + 1;
           cur.stats.earnedMicro += Math.round(rewardUsd * 10000);
           const followTsNext = taskType === 'follow'
-            ? pruneFollowTs({ ...cur.followTs, [targetNet]: [...(cur.followTs[targetNet] || []), Date.now()] })
+            ? pruneTs({ ...cur.followTs, [targetNet]: [...(cur.followTs[targetNet] || []), Date.now()] })
             : cur.followTs;
-          return { stats: cur.stats, followTs: followTsNext };
+          const commentTsNext = taskType === 'comment'
+            ? pruneTs({ ...cur.commentTs, [targetNet]: [...(cur.commentTs[targetNet] || []), Date.now()] })
+            : cur.commentTs;
+          return { stats: cur.stats, followTs: followTsNext, commentTs: commentTsNext };
         });
         const hrNow = (latest.followTs[targetNet] || []).length;
+        const hrCommNow = (latest.commentTs[targetNet] || []).length;
         const hrCap = latest.prefs.followHourlyMax[targetNet];
-        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Follow jam ini: ${hrNow}/${hrCap}`);
+        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Jam ini F:${hrNow}/${hrCap}${targetNet === 'sc' ? '' : ` C:${hrCommNow}/${hrCap}`}`);
 
         if (latest.prefs.smartRest !== false) {
           const followBlocked = latest.prefs.types.follow && (hrNow >= hrCap || Date.now() < (latest.cooldowns[targetNet] || 0));
@@ -827,7 +838,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         running = true; runId++;
         await saveStore({ running: true, restUntil: 0 });
         await chrome.alarms.create('aio_keepalive', { periodInMinutes: 1 });
-        await addLog('SYS', 'Auto Task dimulai (limit Follow per jam aktif).');
+        await addLog('SYS', 'Auto Task dimulai (limit Follow & Komen per jam aktif).');
         await clearBadge();
         // Siapkan tab pekerja sekarang (jendela browser sedang di depan karena popup baru diklik)
         await ensureWorkerTab(await ensurePrTab()).catch(() => {});

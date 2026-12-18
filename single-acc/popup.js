@@ -1,20 +1,26 @@
 document.querySelector('.brand img')?.addEventListener('error', e => { e.target.style.display = 'none'; });
 const $ = id => document.getElementById(id);
 
-function updateBar(netKey, counts, hourlyUsed, maxVal) {
+function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal) {
   const capKey = netKey.charAt(0).toUpperCase() + netKey.slice(1);
-  const used = Number(hourlyUsed || 0);
+  const usedF = Number(hourlyFollow || 0);
+  const usedC = netKey === 'sc' ? 0 : Number(hourlyComment || 0);
   const limit = Math.max(0, Number(maxVal || 0));
-  $(`used${capKey}`).textContent = String(used);
+  const usedEl = $(`used${capKey}`);
+  usedEl.textContent = usedC > 0 ? `${usedF}·${usedC}` : String(usedF);
+  usedEl.title = netKey === 'sc'
+    ? `Follow jam ini: ${usedF}/${limit}`
+    : `Jam ini — Follow: ${usedF}/${limit} · Komen/Reply: ${usedC}/${limit}`;
   $(`sub${capKey}`).textContent = netKey === 'sc'
     ? `F:${counts?.follow || 0} · L:${counts?.like || 0}`
     : netKey === 'tt'
       ? `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0} · S:${counts?.share || 0}`
       : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
-  const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : (used > 0 ? 100 : 0);
+  const peak = Math.max(usedF, usedC);
+  const pct = limit > 0 ? Math.min(100, Math.round((peak / limit) * 100)) : (peak > 0 ? 100 : 0);
   const barEl = $(`bar${capKey}`);
   barEl.style.width = `${pct}%`;
-  barEl.classList.toggle('full', limit > 0 && used >= limit);
+  barEl.classList.toggle('full', limit > 0 && peak >= limit);
 }
 
 function render(st) {
@@ -46,11 +52,12 @@ function render(st) {
   $('delayMax').value     = st.prefs.delayMaxSec;
 
   const c = st.stats.counts;
-  const h = st.hourlyFollowUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
-  updateBar('ig', c.ig, h.ig, st.prefs.followHourlyMax.ig);
-  updateBar('tt', c.tt, h.tt, st.prefs.followHourlyMax.tt);
-  updateBar('x',  c.x,  h.x,  st.prefs.followHourlyMax.x);
-  updateBar('sc', c.sc, h.sc, st.prefs.followHourlyMax.sc);
+  const hf = st.hourlyFollowUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
+  const hc = st.hourlyCommentUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
+  updateBar('ig', c.ig, hf.ig, hc.ig, st.prefs.followHourlyMax.ig);
+  updateBar('tt', c.tt, hf.tt, hc.tt, st.prefs.followHourlyMax.tt);
+  updateBar('x',  c.x,  hf.x,  hc.x,  st.prefs.followHourlyMax.x);
+  updateBar('sc', c.sc, hf.sc, hc.sc, st.prefs.followHourlyMax.sc);
 
   $('earnLine').textContent = `Tercatat Hari Ini: $${((st.stats.earnedMicro || 0) / 10000).toFixed(4)}`;
   $('statusLine').textContent = st.statusText || '';

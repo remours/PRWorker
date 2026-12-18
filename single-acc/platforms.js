@@ -406,8 +406,10 @@ async function xPage(op, ...args) {
     || document.querySelector('article[data-testid="tweet"]')
     || col().querySelector('article')
     || document.querySelector('article');
+  const SUSPENDED_SELF_RX = /your\s+account\s+is\s+suspended|permanently\s+in\s+read-only\s+mode|akun\s+anda\s+ditangguhkan/i;
   const accessWall = () => /\/account\/access|\/i\/flow\/login/i.test(location.pathname)
-    || !!document.querySelector('iframe[src*="arkose"], iframe[src*="challenge"]');
+    || !!document.querySelector('iframe[src*="arkose"], iframe[src*="challenge"]')
+    || SUSPENDED_SELF_RX.test(document.body?.innerText || '');
   const isBlocked = (toast = TOAST_RX) => accessWall()
     || all('[role="dialog"]').some(d => /sign in to x|log in to x|create your account/i.test(d.innerText || ''))
     || all('[data-testid="toast"], [role="alert"]').some(t => toast.test(t.innerText || ''));
