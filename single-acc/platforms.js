@@ -738,54 +738,78 @@ async function scPage(op, ...args) {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const txt = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
   const labels = el => [el?.getAttribute?.('aria-label'), el?.getAttribute?.('title')].map(s => (s || '').trim()).filter(Boolean);
-  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const getDoc = () => {
+    try {
+      const f = Array.from(document.querySelectorAll('iframe')).find(x =>
+        /soundcloud\.com\/n\//i.test(x.src || '') && x.getBoundingClientRect().width > 200 && x.contentDocument?.body
+      );
+      if (f?.contentDocument) return f.contentDocument;
+    } catch {}
+    return document;
+  };
+  const all = (sel, root = getDoc()) => Array.from(root.querySelectorAll(sel));
   const rect = el => el.getBoundingClientRect();
   const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
-  const body = () => document.body?.innerText || '';
+  const body = () => ((document.body?.innerText || '') + '\n' + (getDoc() !== document ? (getDoc().body?.innerText || '') : ''));
 
   const GONE_RX = /(we can['\u2019]?t find that (?:user|track|sound|playlist|page)|this (?:track|sound|playlist) (?:was not found|is not available|has been removed)|maybe it has been removed|not available in your country|sorry!\s*something went wrong|page not found|akun tidak ditemukan|halaman tidak ditemukan)/i;
   const FOLLOW_TXT = /^(?:follow|following|ikuti|mengikuti)$/i;
   const FOLLOW_DONE = /^(?:following|mengikuti)$/i;
   const FOLLOW_ARIA = /^(?:follow|unfollow|following|ikuti|berhenti mengikuti)\b/i;
-  const LIKE_ARIA = /^(?:like|unlike|liked|suka|batal\s*suka)\b/i;
-  const EXCL_LIKE = '.playControls, [class*="playControls" i], .commentsList, .commentItem, [class*="commentItem" i], [class*="commentsList" i], .sidebarModule, .relatedSounds, .relatedTracks, [class*="related" i], header, footer';
-  const EXCL_FOLLOW = '.playControls, [class*="playControls" i], .commentsList, .commentItem, .whoToFollowModule, .relatedArtists, header, footer';
+  const LIKE_ARIA = /^(?:like|unlike|liked|remove\s+from\s+likes|suka|batal\s*suka|disukai)\b/i;
+  const EXCL_LIKE = '.playControls, [class*="playControls" i], .playbackSoundBadge, [class*="playbackSoundBadge" i], .commentsList, .commentItem, [class*="commentItem" i], [class*="commentsList" i], .sidebarModule, .relatedSounds, .relatedTracks, [class*="related" i], header, footer';
+  const EXCL_FOLLOW = '.playControls, [class*="playControls" i], .playbackSoundBadge, [class*="playbackSoundBadge" i], .commentsList, .commentItem, .whoToFollowModule, .relatedArtists, header, footer';
 
   const isBlocked = () => {
-    if (all('iframe[src*="captcha"], iframe[src*="arkose"], iframe[src*="datadome"], [id*="captcha"]').some(isVis)) return true;
-    if (all('[role="dialog"], .modal, .modal__modal').some(d => isVis(d) && /sign in|create a? ?soundcloud account|log in/i.test(d.innerText || ''))) return true;
+    const docs = getDoc() !== document ? [document, getDoc()] : [document];
+    for (const d of docs) {
+      if (all('iframe[src*="captcha"], iframe[src*="arkose"], iframe[src*="datadome"], [id*="captcha"]', d).some(isVis)) return true;
+      if (all('[role="dialog"], .modal, .modal__modal', d).some(el => isVis(el) && /sign in|create a? ?soundcloud account|log in/i.test(el.innerText || ''))) return true;
+    }
     const hdr = document.querySelector('header');
     if (hdr && all('button, a', hdr).some(b => isVis(b) && /^sign\s*in$/i.test(txt(b)))) return true;
-    if (!document.querySelector('button.sc-button-follow, button.sc-button-like') && /verify you are human|too many requests|rate limit/i.test(body())) return true;
+    if (!all('button.sc-button-follow, button.sc-button-like, button[aria-label="Like"], button[aria-label="Unlike"]').length && /verify you are human|too many requests|rate limit/i.test(body())) return true;
     return false;
   };
 
   const humanClick = el => {
     if (!el) return;
+    const win = el.ownerDocument?.defaultView || window;
     const r = rect(el);
-    if (r.top < 0 || r.bottom > innerHeight) {
+    if (r.top < 0 || r.bottom > win.innerHeight) {
       try { el.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
     }
     const r2 = rect(el);
-    const o = { bubbles: true, cancelable: true, view: window, clientX: Math.round(r2.left + r2.width / 2), clientY: Math.round(r2.top + r2.height / 2) };
-    try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
-    ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+    const o = { bubbles: true, cancelable: true, view: win, clientX: Math.round(r2.left + r2.width / 2), clientY: Math.round(r2.top + r2.height / 2) };
+    try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new win.PointerEvent(ev, o))); } catch {}
+    ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new win.MouseEvent(ev, o)));
     if (typeof el.click === 'function') el.click();
-    else el.dispatchEvent(new MouseEvent('click', o));
+    else el.dispatchEvent(new win.MouseEvent('click', o));
+  };
+
+  const isBrightPill = btn => {
+    if (!btn) return false;
+    const win = btn.ownerDocument?.defaultView || window;
+    const bg = win.getComputedStyle(btn).backgroundColor || '';
+    const m = bg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (!m) return false;
+    const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : parseFloat(m[4]);
+    return r >= 220 && g >= 220 && b >= 220 && a >= 0.85;
   };
 
   const findFollowBtn = () => {
-    const primary = all('.userInfoBar button.sc-button-follow, .profileHeaderInfo button.sc-button-follow, .userInfoBar__buttons button.sc-button-follow').find(isVis);
+    const d = getDoc();
+    const primary = all('.userInfoBar button.sc-button-follow, .profileHeaderInfo button.sc-button-follow, .userInfoBar__buttons button.sc-button-follow', d).find(isVis);
     if (primary) return primary;
-    const scBtns = all('button.sc-button-follow, [role="button"].sc-button-follow')
+    const scBtns = all('button.sc-button-follow, [role="button"].sc-button-follow', d)
       .filter(b => isVis(b) && !b.closest(EXCL_FOLLOW))
       .sort((a, b) => rect(a).top - rect(b).top);
     if (scBtns[0]) return scBtns[0];
-    const fallback = all('button, [role="button"]')
+    const fallback = all('button, [role="button"]', d)
       .filter(b => {
         if (!isVis(b) || b.closest(EXCL_FOLLOW)) return false;
         const r = rect(b);
-        if (r.top < 50 || r.top > 780 || r.width < 55) return false;
+        if (r.top < 20 || r.top > 780 || r.width < 55) return false;
         return FOLLOW_TXT.test(txt(b)) || labels(b).some(s => FOLLOW_ARIA.test(s));
       })
       .sort((a, b) => rect(a).top - rect(b).top);
@@ -800,19 +824,34 @@ async function scPage(op, ...args) {
   };
 
   const findLikeBtn = () => {
-    const main = all('.listenEngagement button.sc-button-like, .listenEngagement__actions button.sc-button-like, .soundActions button.sc-button-like, [class*="engagement" i] button.sc-button-like')
+    const d = getDoc();
+    const main = all('.listenEngagement button.sc-button-like, .listenEngagement__actions button.sc-button-like, .soundActions button.sc-button-like, [class*="engagement" i] button.sc-button-like', d)
       .filter(b => isVis(b) && !b.closest(EXCL_LIKE))
       .sort((a, b) => rect(a).top - rect(b).top);
     if (main[0]) return main[0];
-    const scBtns = all('button.sc-button-like, [role="button"].sc-button-like')
+    const scBtns = all('button.sc-button-like, [role="button"].sc-button-like', d)
       .filter(b => isVis(b) && !b.closest(EXCL_LIKE))
       .sort((a, b) => rect(a).top - rect(b).top);
     if (scBtns[0]) return scBtns[0];
-    const fallback = all('button, [role="button"]')
+    // SoundCloud v2_layout (MUI inside /n/ iframe): tombol Like utama di bar atas (MuiIconButton-colorContrast)
+    const v2 = all('button[aria-label], [role="button"][aria-label]', d)
       .filter(b => {
         if (!isVis(b) || b.closest(EXCL_LIKE)) return false;
         const r = rect(b);
-        return r.top >= 60 && r.top <= 780 && labels(b).some(s => LIKE_ARIA.test(s) && !/comment|komentar/i.test(s));
+        if (r.top < 20 || r.top > 600) return false;
+        return labels(b).some(s => LIKE_ARIA.test(s) && !/comment|komentar/i.test(s));
+      })
+      .sort((a, b) => {
+        const ac = /colorContrast/i.test(a.className || '') ? 0 : 1;
+        const bc = /colorContrast/i.test(b.className || '') ? 0 : 1;
+        return (ac - bc) || (rect(a).top - rect(b).top);
+      });
+    if (v2[0]) return v2[0];
+    const fallback = all('button, [role="button"]', d)
+      .filter(b => {
+        if (!isVis(b) || b.closest(EXCL_LIKE)) return false;
+        const r = rect(b);
+        return r.top >= 20 && r.top <= 780 && labels(b).some(s => LIKE_ARIA.test(s) && !/comment|komentar/i.test(s));
       })
       .sort((a, b) => rect(a).top - rect(b).top);
     return fallback[0] || null;
@@ -821,13 +860,16 @@ async function scPage(op, ...args) {
   const isLiked = btn => {
     if (!btn) return false;
     if (btn.classList.contains('sc-button-selected') || btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('data-liked') === 'true') return true;
-    return labels(btn).some(s => /^(?:unlike|liked|batal\s*suka|disukai)\b/i.test(s));
+    if (labels(btn).some(s => /^(?:unlike|liked|remove\s+from\s+likes|batal\s*suka|disukai)\b/i.test(s))) return true;
+    if (/MuiIconButton-colorContrast/i.test(btn.className || '') && isBrightPill(btn)) return true;
+    return false;
   };
 
   const hasOrangeHeart = btn => {
     if (!btn) return false;
+    const win = btn.ownerDocument?.defaultView || window;
     return all('svg, path', btn).some(n => {
-      const st = getComputedStyle(n);
+      const st = win.getComputedStyle(n);
       return /rgb\(\s*255\s*,\s*(?:85|80|51|102)\s*,\s*0\s*\)|#ff5500|#f50/i.test(`${st.fill} ${st.color} ${st.stroke}`);
     });
   };
@@ -862,7 +904,7 @@ async function scPage(op, ...args) {
         if (isFollowed(cur)) {
           if (!okAt) okAt = Date.now();
           else if (Date.now() - okAt >= 900) return 'followed';
-        }
+        } else okAt = 0;
       }
       return 'follow_unconfirmed';
     },
@@ -877,18 +919,23 @@ async function scPage(op, ...args) {
       if (!btn) return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
       if (isLiked(btn)) return 'already';
       const beforeCount = parseCount(btn);
+      const beforeTxt = txt(btn);
       const beforeOrange = hasOrangeHeart(btn);
+      const beforeBright = isBrightPill(btn);
       humanClick(btn);
+      let okAt = 0;
       for (let i = 0; i < 20; i++) {
         await sleep(300);
         if (isBlocked()) return 'rate_limited';
         const cur = findLikeBtn() || btn;
         const countUp = beforeCount !== null && parseCount(cur) === beforeCount + 1;
         const turnedOrange = !beforeOrange && hasOrangeHeart(cur);
-        if (isLiked(cur) || countUp || turnedOrange) {
-          await sleep(700);
-          return 'liked';
-        }
+        const turnedBright = !beforeBright && isBrightPill(cur);
+        const txtChanged = beforeTxt && txt(cur) && txt(cur) !== beforeTxt;
+        if (isLiked(cur) || countUp || turnedOrange || turnedBright || txtChanged) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 900) return 'liked';
+        } else okAt = 0;
       }
       return 'liked_unconfirmed';
     },
