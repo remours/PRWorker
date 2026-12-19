@@ -117,13 +117,16 @@ function render(st) {
   $('statusLine').textContent = st.statusText || '';
 
   const ul = $('logList');
+  const stickBottom = !ul.dataset.ready || (ul.scrollHeight - ul.scrollTop - ul.clientHeight < 28);
   ul.innerHTML = '';
-  for (const l of st.logs || []) {
+  for (const l of [...(st.logs || [])].reverse()) {
     const li = document.createElement('li');
     if (l.level === 'warn') li.className = 'warn';
     li.textContent = `[${l.ts}] [${l.net}] ${l.msg}`;
     ul.appendChild(li);
   }
+  ul.dataset.ready = '1';
+  if (stickBottom) ul.scrollTop = ul.scrollHeight;
 }
 
 async function refresh() {
