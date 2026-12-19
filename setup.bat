@@ -3,6 +3,14 @@ setlocal EnableExtensions EnableDelayedExpansion
 title PRWorker - Instalasi Awal (Setup)
 cd /d "%~dp0"
 
+:: Cari otomatis lokasi standar Git & Node.js bila PATH Windows belum memuatnya
+for %%D in ("%ProgramFiles%\Git\cmd" "%ProgramFiles(x86)%\Git\cmd" "%LOCALAPPDATA%\Programs\Git\cmd" "%ProgramFiles%\Git\bin" "%LOCALAPPDATA%\Programs\Git\bin") do (
+    if exist "%%~D\git.exe" set "PATH=%%~D;!PATH!"
+)
+for %%D in ("%ProgramFiles%\nodejs" "%LOCALAPPDATA%\Programs\nodejs") do (
+    if exist "%%~D\node.exe" set "PATH=%%~D;!PATH!"
+)
+
 echo ========================================================
 echo   PRWorker - Persiapan ^& Instalasi Awal ^(1x di awal^)
 echo ========================================================

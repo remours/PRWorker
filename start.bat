@@ -1,6 +1,9 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 title PRWorker - Auto Task Multi-Acc
+for %%D in ("%ProgramFiles%\nodejs" "%LOCALAPPDATA%\Programs\nodejs") do (
+    if exist "%%~D\node.exe" set "PATH=%%~D;!PATH!"
+)
 cd /d "%~dp0multi-acc"
 
 if not exist "node_modules" (
