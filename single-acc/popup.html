@@ -10,6 +10,7 @@
        Malam = logo C (latar #12233f, robot #8fc1ff) */
     :root,
     :root[data-theme="light"] {
+      color-scheme: light;
       --bg: #f4f6f8;
       --surface: #ffffff;
       --input: #f7f8f9;
@@ -29,6 +30,7 @@
     }
 
     :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg: #161b22;
       --surface: #1e242e;
       --input: #161b22;
@@ -52,11 +54,12 @@
     body {
       margin: 0;
       width: 364px;
+      overflow-x: hidden;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       font-size: 12px;
-      line-height: 1.35;
+      line-height: 1.32;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -66,7 +69,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 11px 14px;
+      padding: 8px 14px;
       border-bottom: 1px solid var(--line);
     }
 
@@ -119,10 +122,10 @@
 
     /* Main shell */
     .shell {
-      padding: 8px 14px 12px;
+      padding: 6px 14px 10px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 7px;
     }
 
     /* Theme toggle row (below header divider, blends with popup bg) */
@@ -207,11 +210,11 @@
     }
 
     .net-row {
-      padding: 7px 0;
+      padding: 5px 0;
       border-bottom: 1px solid var(--line);
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
       transition: opacity 0.15s ease;
     }
 
@@ -355,16 +358,16 @@
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: 8px;
-      padding: 10px 11px;
+      padding: 8px 10px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 7px;
     }
 
     .checks {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 6px 12px;
+      gap: 5px 12px;
     }
 
     .chk-item {
@@ -473,7 +476,7 @@
     /* Action buttons */
     .btn-primary {
       width: 100%;
-      padding: 8px 12px;
+      padding: 7px 12px;
       border: 0;
       border-radius: 7px;
       background: var(--btn);
@@ -491,7 +494,7 @@
 
     .btn-stop {
       width: 100%;
-      padding: 8px 12px;
+      padding: 7px 12px;
       border: 1px solid var(--danger-line);
       border-radius: 7px;
       background: var(--danger-bg);
@@ -557,8 +560,8 @@
     .logs {
       list-style: none;
       margin: 0;
-      padding: 6px 8px;
-      height: 82px;
+      padding: 5px 7px;
+      height: 74px;
       overflow-y: auto;
       background: var(--surface);
       border: 1px solid var(--line);
@@ -567,6 +570,23 @@
       flex-direction: column;
       gap: 4px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .logs::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .logs::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .logs::-webkit-scrollbar-thumb {
+      background: var(--line);
+      border-radius: 3px;
+    }
+
+    .logs::-webkit-scrollbar-thumb:hover {
+      background: var(--muted);
     }
 
     .logs li {
