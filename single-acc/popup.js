@@ -1,13 +1,65 @@
-document.querySelector('.brand img')?.addEventListener('error', e => { e.target.style.display = 'none'; });
 const $ = id => document.getElementById(id);
 
-function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal) {
+const THEME_KEY = 'pr_aio_theme_v1';
+const THEME_MODES = ['auto', 'light', 'dark'];
+const THEME_META = {
+  auto: {
+    label: 'Auto',
+    svg: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/></svg>'
+  },
+  light: {
+    label: 'Siang',
+    svg: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>'
+  },
+  dark: {
+    label: 'Malam',
+    svg: '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12.8 10.2A5.5 5.5 0 0 1 5.8 3.2a5.5 5.5 0 1 0 7 7z"/></svg>'
+  }
+};
+
+const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+let themeMode = 'auto';
+
+function applyTheme(mode) {
+  themeMode = THEME_MODES.includes(mode) ? mode : 'auto';
+  const resolved = themeMode === 'auto' ? (darkMedia.matches ? 'dark' : 'light') : themeMode;
+  document.documentElement.setAttribute('data-theme', resolved);
+  $('brandLogo').src = resolved === 'dark' ? 'icons/logo-dark.svg' : 'icons/logo-light.svg';
+  $('themeIco').innerHTML = THEME_META[themeMode].svg;
+  $('themeLbl').textContent = THEME_META[themeMode].label;
+  $('dotAuto').classList.toggle('on', themeMode === 'auto');
+  $('dotLight').classList.toggle('on', themeMode === 'light');
+  $('dotDark').classList.toggle('on', themeMode === 'dark');
+}
+
+async function initTheme() {
+  try {
+    const res = await chrome.storage.local.get(THEME_KEY);
+    applyTheme(res?.[THEME_KEY] || 'auto');
+  } catch {
+    applyTheme('auto');
+  }
+}
+
+darkMedia.addEventListener('change', () => {
+  if (themeMode === 'auto') applyTheme('auto');
+});
+
+$('themeBtn').addEventListener('click', async () => {
+  const next = THEME_MODES[(THEME_MODES.indexOf(themeMode) + 1) % THEME_MODES.length];
+  applyTheme(next);
+  try { await chrome.storage.local.set({ [THEME_KEY]: next }); } catch {}
+});
+
+$('brandLogo')?.addEventListener('error', e => { e.target.style.display = 'none'; });
+
+function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal, enabled) {
   const capKey = netKey.charAt(0).toUpperCase() + netKey.slice(1);
   const usedF = Number(hourlyFollow || 0);
   const usedC = netKey === 'sc' ? 0 : Number(hourlyComment || 0);
   const limit = Math.max(0, Number(maxVal || 0));
   const usedEl = $(`used${capKey}`);
-  usedEl.textContent = usedC > 0 ? `${usedF}·${usedC}` : String(usedF);
+  usedEl.textContent = usedC > 0 ? `${usedF}\u2013${usedC}` : String(usedF);
   usedEl.title = netKey === 'sc'
     ? `Follow jam ini: ${usedF}/${limit}`
     : `Jam ini — Follow: ${usedF}/${limit} · Komen/Reply: ${usedC}/${limit}`;
@@ -20,13 +72,14 @@ function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal) {
   const pct = limit > 0 ? Math.min(100, Math.round((peak / limit) * 100)) : (peak > 0 ? 100 : 0);
   const barEl = $(`bar${capKey}`);
   barEl.style.width = `${pct}%`;
-  barEl.classList.toggle('full', limit > 0 && peak >= limit);
+  barEl.classList.toggle('warn', limit > 0 && pct >= 80);
+  $(`row${capKey}`)?.classList.toggle('is-off', !enabled);
 }
 
 function render(st) {
   if (!st?.ok) return;
   const badge = $('stateBadge');
-  badge.textContent = st.running ? `Jalan (${st.activeNet.toUpperCase()})` : 'Siap';
+  $('stateText').textContent = st.running ? `Jalan (${st.activeNet.toUpperCase()})` : 'Siap';
   badge.classList.toggle('run', !!st.running);
   $('startBtn').classList.toggle('hidden', !!st.running);
   $('stopBtn').classList.toggle('hidden', !st.running);
@@ -48,18 +101,19 @@ function render(st) {
   $('chkRest').checked    = st.prefs.smartRest !== false;
   $('chkMin').checked     = !!st.prefs.minEnabled;
   $('minVal').value       = st.prefs.minValue;
+  $('minVal').classList.toggle('is-dim', !st.prefs.minEnabled);
   $('delayMin').value     = st.prefs.delayMinSec;
   $('delayMax').value     = st.prefs.delayMaxSec;
 
   const c = st.stats.counts;
   const hf = st.hourlyFollowUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
   const hc = st.hourlyCommentUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
-  updateBar('ig', c.ig, hf.ig, hc.ig, st.prefs.followHourlyMax.ig);
-  updateBar('tt', c.tt, hf.tt, hc.tt, st.prefs.followHourlyMax.tt);
-  updateBar('x',  c.x,  hf.x,  hc.x,  st.prefs.followHourlyMax.x);
-  updateBar('sc', c.sc, hf.sc, hc.sc, st.prefs.followHourlyMax.sc);
+  updateBar('ig', c.ig, hf.ig, hc.ig, st.prefs.followHourlyMax.ig, !!st.prefs.networks.ig);
+  updateBar('tt', c.tt, hf.tt, hc.tt, st.prefs.followHourlyMax.tt, !!st.prefs.networks.tt);
+  updateBar('x',  c.x,  hf.x,  hc.x,  st.prefs.followHourlyMax.x,  !!st.prefs.networks.x);
+  updateBar('sc', c.sc, hf.sc, hc.sc, st.prefs.followHourlyMax.sc, !!st.prefs.networks.sc);
 
-  $('earnLine').textContent = `Tercatat Hari Ini: $${((st.stats.earnedMicro || 0) / 10000).toFixed(4)}`;
+  $('earnLine').textContent = `Tercatat hari ini: $${((st.stats.earnedMicro || 0) / 10000).toFixed(4)}`;
   $('statusLine').textContent = st.statusText || '';
 
   const ul = $('logList');
@@ -122,4 +176,5 @@ $('clearLogs').addEventListener('click', async () => {
 
 chrome.runtime.onMessage.addListener(m => { if (m?.type === 'aio_state_updated') refresh(); });
 setInterval(refresh, 15000);
+initTheme();
 refresh();

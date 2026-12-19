@@ -1,180 +1,721 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Auto Task</title>
   <style>
-    *{box-sizing:border-box}
-    body{
-      margin:0;width:360px;
-      font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-      background:linear-gradient(155deg,#dff5ee 0%,#f5f2e6 55%,#f9efd8 100%);
-      color:#13251e;
+    /* Auto Task — Palet Biru Slate + Amber
+       Siang = logo A (latar #2563eb, robot putih)
+       Malam = logo C (latar #12233f, robot #8fc1ff) */
+    :root,
+    :root[data-theme="light"] {
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --input: #f7f8f9;
+      --text: #1d2733;
+      --muted: #687586;
+      --line: #dde3ea;
+      --accent: #2563eb;
+      --btn: #e8a317;
+      --btn-hover: #d89612;
+      --btn-text: #1d2733;
+      --success: #22c55e;
+      --danger: #c0392b;
+      --danger-bg: rgba(192, 57, 43, 0.09);
+      --danger-line: rgba(192, 57, 43, 0.28);
+      --logo-bg: #2563eb;
+      --logo-fg: #ffffff;
     }
-    .shell{padding:12px;display:flex;flex-direction:column;gap:9px}
-    .head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .brand{display:flex;align-items:center;gap:8px}
-    .brand img{border-radius:8px;object-fit:cover}
-    .brand h1{margin:0;font-size:15px;line-height:1.2}
-    .sub-badge{display:inline-block;font-size:11px;color:#166534;font-weight:600}
-    .state-pill{
-      font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;
-      background:#e2f5ec;color:#166534;border:1px solid rgba(22,101,52,.15);
+
+    :root[data-theme="dark"] {
+      --bg: #161b22;
+      --surface: #1e242e;
+      --input: #161b22;
+      --text: #e8edf3;
+      --muted: #9aa7b5;
+      --line: #2b333e;
+      --accent: #6aa6ff;
+      --btn: #eab543;
+      --btn-hover: #dfa732;
+      --btn-text: #1d2733;
+      --success: #22c55e;
+      --danger: #ff8a7a;
+      --danger-bg: rgba(255, 138, 122, 0.12);
+      --danger-line: rgba(255, 138, 122, 0.3);
+      --logo-bg: #12233f;
+      --logo-fg: #8fc1ff;
     }
-    .state-pill.run{background:#fef3c7;color:#92400e;border-color:rgba(146,64,14,.2)}
-    .card{
-      background:rgba(255,255,255,0.88);
-      border:1px solid rgba(19,37,30,0.1);
-      border-radius:16px;padding:10px 12px;
-      box-shadow:0 6px 18px rgba(19,37,30,0.05);
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      width: 364px;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.35;
+      -webkit-font-smoothing: antialiased;
     }
-    .eyebrow{font-size:11px;color:#5b7268;font-weight:600}
-    .net-list{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-    .net-row{display:flex;flex-direction:column;gap:4px}
-    .net-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
-    .net-left{display:flex;align-items:center;gap:6px;font-weight:700;cursor:pointer}
-    .net-left input[type="checkbox"],.checks input[type="checkbox"],.min-inline input[type="checkbox"]{
-      accent-color:#15803d;cursor:pointer;margin:0;
+
+    /* Header */
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line);
     }
-    .sub-stat{font-size:10.5px;color:#5b7268;font-weight:600;background:rgba(19,37,30,0.05);padding:1px 6px;border-radius:999px}
-    .net-right{display:flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;color:#13251e}
-    .net-right span{color:#5b7268;font-weight:600}
-    .max-inp{
-      width:46px;padding:2px 5px;border-radius:7px;
-      border:1px solid rgba(19,37,30,0.2);background:#fff;
-      font-size:11.5px;font-weight:700;text-align:center;color:#13251e;
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
     }
-    .bar{height:7px;border-radius:999px;background:rgba(19,37,30,0.1);overflow:hidden}
-    .bar span{
-      display:block;height:100%;border-radius:999px;
-      background:linear-gradient(90deg,#16a34a,#eab308);
-      transition:width .25s ease;
+
+    .brand img {
+      display: block;
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      flex-shrink: 0;
     }
-    .bar span.full{background:linear-gradient(90deg,#ea580c,#eab308)}
-    .checks{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:12px;font-weight:600;margin-bottom:8px}
-    .checks label,.min-inline{display:flex;align-items:center;gap:5px;cursor:pointer}
-    .ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;margin-bottom:9px}
-    .min-inp{
-      width:64px;padding:4px 6px;border-radius:8px;
-      border:1px solid rgba(19,37,30,0.2);background:#fff;font-size:11.5px;
+
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
     }
-    .delay-group{display:flex;align-items:center;gap:4px;color:#4b6158;white-space:nowrap}
-    .delay-inp{
-      width:38px;padding:4px 4px;border-radius:8px;text-align:center;
-      border:1px solid rgba(19,37,30,0.2);background:#fff;font-size:11.5px;
+
+    .state-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
     }
-    .btn-primary{
-      width:100%;padding:9px 12px;border:0;border-radius:999px;
-      background:#f5c342;color:#1b1708;font-weight:700;font-size:13px;cursor:pointer;
-      box-shadow:0 2px 6px rgba(245,195,66,.35);
+
+    .state-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      flex-shrink: 0;
     }
-    .btn-primary:hover{background:#eeb82e}
-    .btn-stop{
-      width:100%;padding:9px 12px;border:1px solid rgba(220,38,38,0.25);border-radius:999px;
-      background:#fef2f2;color:#b91c1c;font-weight:700;font-size:13px;cursor:pointer;
+
+    .state-chip.run .state-dot {
+      background: var(--btn);
     }
-    .status-line{margin:6px 0 0;font-size:11px;color:#365045;min-height:14px}
-    .log-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
-    .earn-txt{font-size:11.5px;font-weight:700;color:#13251e}
-    .link-danger{background:none;border:0;color:#b91c1c;font-size:11px;font-weight:700;cursor:pointer;padding:0}
-    .logs{
-      list-style:none;margin:6px 0 0;padding:0;max-height:124px;overflow-y:auto;
-      display:flex;flex-direction:column;gap:4px;
+
+    /* Main shell */
+    .shell {
+      padding: 8px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
     }
-    .logs li{
-      font-size:10.8px;line-height:1.35;padding:4px 7px;border-radius:8px;
-      background:rgba(19,37,30,0.045);color:#1e352c;
+
+    /* Theme toggle row (below header divider, blends with popup bg) */
+    .mode-bar {
+      display: flex;
+      justify-content: flex-end;
     }
-    .logs li.warn{background:#fef2f2;color:#b91c1c}
-    .hidden{display:none !important}
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      background: var(--surface);
+      border-color: var(--muted);
+    }
+
+    .theme-ico {
+      width: 12px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text);
+    }
+
+    .theme-dots {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-left: 1px;
+    }
+
+    .theme-dots i {
+      display: block;
+      width: 4px;
+      height: 4px;
+      border-radius: 1px;
+      background: var(--line);
+    }
+
+    .theme-dots i.on {
+      background: var(--accent);
+    }
+
+    /* Platform quotas */
+    .quota-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .quota-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .quota-sub {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .net-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .net-row {
+      padding: 7px 0;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: opacity 0.15s ease;
+    }
+
+    .net-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 2px;
+    }
+
+    .net-row.is-off {
+      opacity: 0.48;
+    }
+
+    .net-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .net-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .net-left input[type="checkbox"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+
+    .net-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      background: var(--accent);
+      flex-shrink: 0;
+      transition: background-color 0.15s ease;
+    }
+
+    .net-row.is-off .net-dot {
+      background: var(--muted);
+    }
+
+    .net-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .sub-stat {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .net-right {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 2px;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .net-right b {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .net-right .slash {
+      font-size: 12px;
+      color: var(--muted);
+      margin: 0 1px;
+    }
+
+    .max-inp {
+      width: 32px;
+      padding: 1px 2px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .max-inp:hover {
+      border-color: var(--line);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .max-inp:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .max-inp::-webkit-inner-spin-button,
+    .max-inp::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .bar {
+      height: 5px;
+      border-radius: 3px;
+      background: var(--line);
+      overflow: hidden;
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--accent);
+      transition: width 0.25s ease, background-color 0.2s ease;
+    }
+
+    .bar span.warn {
+      background: var(--btn);
+    }
+
+    /* Settings panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .checks {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+    }
+
+    .chk-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chk-item input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      border-radius: 3px;
+      border: 1.5px solid var(--line);
+      background: var(--surface);
+      cursor: pointer;
+      flex-shrink: 0;
+      display: grid;
+      place-content: center;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .chk-item input[type="checkbox"]:hover {
+      border-color: var(--accent);
+    }
+
+    .chk-item input[type="checkbox"]:checked {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .chk-item input[type="checkbox"]:checked::after {
+      content: "";
+      width: 8px;
+      height: 5px;
+      border-left: 2px solid #ffffff;
+      border-bottom: 2px solid #ffffff;
+      transform: rotate(-45deg) translate(0.5px, -0.5px);
+    }
+
+    /* Inputs row */
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 10px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-lbl {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .inp {
+      width: 100%;
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--input);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      transition: border-color 0.15s ease, opacity 0.15s ease;
+    }
+
+    .inp:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .inp.is-dim {
+      opacity: 0.55;
+    }
+
+    .delay-pair {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .delay-dash {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      text-align: center;
+    }
+
+    /* Action buttons */
+    .btn-primary {
+      width: 100%;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 7px;
+      background: var(--btn);
+      color: var(--btn-text);
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--btn-hover);
+    }
+
+    .btn-stop {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--danger-line);
+      border-radius: 7px;
+      background: var(--danger-bg);
+      color: var(--danger);
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    .btn-stop:hover {
+      opacity: 0.88;
+    }
+
+    .status-line {
+      margin: -2px 0 0;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Log section */
+    .log-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .earn-txt {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .link-danger {
+      background: none;
+      border: 0;
+      color: var(--danger);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .link-danger:hover {
+      text-decoration: underline;
+    }
+
+    .logs {
+      list-style: none;
+      margin: 0;
+      padding: 6px 8px;
+      height: 82px;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    .logs li {
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: var(--muted);
+      word-break: break-word;
+    }
+
+    .logs li.warn {
+      color: var(--danger);
+    }
+
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <main class="shell">
-    <header class="head">
-      <div class="brand">
-        <img src="icons/icon48.png" alt="Auto Task" width="28" height="28" />
-        <div>
-          <h1>Auto Task</h1>
-          <span class="sub-badge">IG · TikTok · X · SoundCloud</span>
-        </div>
-      </div>
-      <span id="stateBadge" class="state-pill">Siap</span>
-    </header>
+  <header class="head">
+    <div class="brand">
+      <img id="brandLogo" src="icons/logo-light.svg" alt="Auto Task" width="28" height="28" />
+      <h1>Auto Task</h1>
+    </div>
+    <span id="stateBadge" class="state-chip">
+      <span class="state-dot" aria-hidden="true"></span>
+      <span id="stateText">Siap</span>
+    </span>
+  </header>
 
-    <section class="card">
-      <div class="log-head">
-        <span class="eyebrow" title="Kuota terpisah per 60 menit: misal 10 = maks 10 Follow &amp; maks 10 Komen/Reply">Kuota Follow &amp; Komen / Jam</span>
-        <span class="eyebrow">1 Jam / Maks</span>
+  <main class="shell">
+    <div class="mode-bar">
+      <button id="themeBtn" type="button" class="theme-btn" title="Ganti tema: Auto -> Siang -> Malam">
+        <span id="themeIco" class="theme-ico" aria-hidden="true"></span>
+        <span id="themeLbl">Auto</span>
+        <span class="theme-dots" aria-hidden="true">
+          <i id="dotAuto" class="on"></i>
+          <i id="dotLight"></i>
+          <i id="dotDark"></i>
+        </span>
+      </button>
+    </div>
+
+    <section>
+      <div class="quota-head">
+        <span class="quota-title" title="Kuota terpisah per 60 menit: misal 10 = maks 10 Follow &amp; maks 10 Komen/Reply">Kuota Follow &amp; Komen / Jam</span>
+        <span class="quota-sub">1 Jam / Maks</span>
       </div>
+
       <div class="net-list">
-        <div class="net-row">
+        <div class="net-row" id="rowIg">
           <div class="net-top">
-            <label class="net-left"><input id="netIg" type="checkbox" checked /> Instagram <span class="sub-stat" id="subIg">F:0 · L:0 · C:0</span></label>
-            <div class="net-right"><b id="usedIg">0</b><span>/</span><input id="maxIg" class="max-inp" type="number" min="0" max="100" value="10" title="Maks Follow &amp; Maks Komen IG per jam (terpisah)" /></div>
+            <label class="net-left" title="Klik untuk aktif/nonaktifkan Instagram">
+              <input id="netIg" type="checkbox" checked />
+              <span class="net-dot" aria-hidden="true"></span>
+              <span class="net-name">Instagram</span>
+              <span class="sub-stat" id="subIg">F:0 · L:0 · C:0</span>
+            </label>
+            <div class="net-right">
+              <b id="usedIg">0</b><span class="slash">/</span><input id="maxIg" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow dan Komen Instagram per jam" title="Maks Follow &amp; Maks Komen IG per jam (terpisah)" />
+            </div>
           </div>
           <div class="bar"><span id="barIg" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row">
+        <div class="net-row" id="rowTt">
           <div class="net-top">
-            <label class="net-left"><input id="netTt" type="checkbox" checked /> TikTok <span class="sub-stat" id="subTt">F:0 · L:0 · C:0 · S:0</span></label>
-            <div class="net-right"><b id="usedTt">0</b><span>/</span><input id="maxTt" class="max-inp" type="number" min="0" max="100" value="5" title="Maks Follow &amp; Maks Komen TikTok per jam (terpisah)" /></div>
+            <label class="net-left" title="Klik untuk aktif/nonaktifkan TikTok">
+              <input id="netTt" type="checkbox" checked />
+              <span class="net-dot" aria-hidden="true"></span>
+              <span class="net-name">TikTok</span>
+              <span class="sub-stat" id="subTt">F:0 · L:0 · C:0 · S:0</span>
+            </label>
+            <div class="net-right">
+              <b id="usedTt">0</b><span class="slash">/</span><input id="maxTt" class="max-inp" type="number" min="0" max="100" value="5" aria-label="Maks Follow dan Komen TikTok per jam" title="Maks Follow &amp; Maks Komen TikTok per jam (terpisah)" />
+            </div>
           </div>
           <div class="bar"><span id="barTt" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row">
+        <div class="net-row" id="rowX">
           <div class="net-top">
-            <label class="net-left"><input id="netX" type="checkbox" checked /> X (Twitter) <span class="sub-stat" id="subX">F:0 · L:0 · C:0</span></label>
-            <div class="net-right"><b id="usedX">0</b><span>/</span><input id="maxX" class="max-inp" type="number" min="0" max="100" value="10" title="Maks Follow &amp; Maks Reply X per jam (terpisah)" /></div>
+            <label class="net-left" title="Klik untuk aktif/nonaktifkan X (Twitter)">
+              <input id="netX" type="checkbox" checked />
+              <span class="net-dot" aria-hidden="true"></span>
+              <span class="net-name">X (Twitter)</span>
+              <span class="sub-stat" id="subX">F:0 · L:0 · C:0</span>
+            </label>
+            <div class="net-right">
+              <b id="usedX">0</b><span class="slash">/</span><input id="maxX" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow dan Reply X per jam" title="Maks Follow &amp; Maks Reply X per jam (terpisah)" />
+            </div>
           </div>
           <div class="bar"><span id="barX" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row">
+        <div class="net-row" id="rowSc">
           <div class="net-top">
-            <label class="net-left"><input id="netSc" type="checkbox" checked /> SoundCloud <span class="sub-stat" id="subSc">F:0 · L:0</span></label>
-            <div class="net-right"><b id="usedSc">0</b><span>/</span><input id="maxSc" class="max-inp" type="number" min="0" max="100" value="10" title="Maks Follow SoundCloud per jam" /></div>
+            <label class="net-left" title="Klik untuk aktif/nonaktifkan SoundCloud">
+              <input id="netSc" type="checkbox" checked />
+              <span class="net-dot" aria-hidden="true"></span>
+              <span class="net-name">SoundCloud</span>
+              <span class="sub-stat" id="subSc">F:0 · L:0</span>
+            </label>
+            <div class="net-right">
+              <b id="usedSc">0</b><span class="slash">/</span><input id="maxSc" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow SoundCloud per jam" title="Maks Follow SoundCloud per jam" />
+            </div>
           </div>
           <div class="bar"><span id="barSc" style="width:0%"></span></div>
         </div>
       </div>
     </section>
 
-    <section class="card">
+    <section class="panel">
       <div class="checks">
-        <label><input id="chkFollow" type="checkbox" checked /> Follow</label>
-        <label><input id="chkLike" type="checkbox" checked /> Like</label>
-        <label><input id="chkComment" type="checkbox" checked /> Komen/Reply</label>
-        <label><input id="chkShare" type="checkbox" checked /> Share</label>
-        <label title="Istirahat acak saat kuota Follow penuh & tiap 1,5-2 jam aktif"><input id="chkRest" type="checkbox" checked /> Istirahat</label>
+        <label class="chk-item"><input id="chkFollow" type="checkbox" checked /> Follow</label>
+        <label class="chk-item"><input id="chkLike" type="checkbox" checked /> Like</label>
+        <label class="chk-item"><input id="chkComment" type="checkbox" checked /> Komen / Reply</label>
+        <label class="chk-item"><input id="chkShare" type="checkbox" checked /> Share</label>
+        <label class="chk-item" title="Istirahat acak saat kuota Follow penuh &amp; tiap 1,5-2 jam aktif"><input id="chkRest" type="checkbox" checked /> Istirahat</label>
+        <label class="chk-item"><input id="chkMin" type="checkbox" /> Min ($)</label>
       </div>
-      <div class="ctrl-row">
-        <label class="min-inline"><input id="chkMin" type="checkbox" /> Min ($)</label>
-        <input id="minVal" class="min-inp" type="number" step="0.0005" min="0" value="0.001" />
-        <div class="delay-group">
-          <span>Jeda</span>
-          <input id="delayMin" class="delay-inp" type="number" min="3" max="60" value="7" />
-          <span>-</span>
-          <input id="delayMax" class="delay-inp" type="number" min="4" max="90" value="14" />
-          <span>dtk</span>
+
+      <div class="inputs-grid">
+        <div class="field">
+          <label class="field-lbl" for="minVal">Min ($)</label>
+          <input id="minVal" class="inp" type="number" step="0.0005" min="0" value="0.001" aria-label="Reward minimum dalam USD" />
+        </div>
+        <div class="field">
+          <span class="field-lbl">Jeda (detik)</span>
+          <div class="delay-pair">
+            <input id="delayMin" class="inp" type="number" min="3" max="60" value="7" aria-label="Jeda minimum (detik)" title="Jeda minimum antar task (detik)" />
+            <span class="delay-dash">–</span>
+            <input id="delayMax" class="inp" type="number" min="4" max="90" value="14" aria-label="Jeda maksimum (detik)" title="Jeda maksimum antar task (detik)" />
+          </div>
         </div>
       </div>
+
       <button id="startBtn" type="button" class="btn-primary">Mulai Bot</button>
       <button id="stopBtn" type="button" class="btn-stop hidden">Hentikan Bot</button>
       <p id="statusLine" class="status-line">Siap dijalankan.</p>
     </section>
 
-    <section class="card">
+    <section class="log-wrap">
       <div class="log-head">
-        <span class="earn-txt" id="earnLine">Tercatat Hari Ini: $0.0000</span>
-        <button id="clearLogs" type="button" class="link-danger">Bersihkan Log</button>
+        <span class="earn-txt" id="earnLine">Tercatat hari ini: $0.0000</span>
+        <button id="clearLogs" type="button" class="link-danger">Bersihkan log</button>
       </div>
       <ul id="logList" class="logs"></ul>
     </section>
   </main>
+
   <script src="popup.js"></script>
 </body>
 </html>
