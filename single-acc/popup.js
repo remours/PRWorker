@@ -26,7 +26,8 @@ function applyTheme(mode) {
   document.documentElement.setAttribute('data-theme', resolved);
   $('brandLogo').src = resolved === 'dark' ? 'icons/logo-dark.svg' : 'icons/logo-light.svg';
   $('themeIco').innerHTML = THEME_META[themeMode].svg;
-  $('themeLbl').textContent = THEME_META[themeMode].label;
+  $('themeBtn').title = `Tema: ${THEME_META[themeMode].label} (klik untuk ganti)`;
+  $('themeBtn').setAttribute('aria-label', `Tema: ${THEME_META[themeMode].label}`);
   $('dotAuto').classList.toggle('on', themeMode === 'auto');
   $('dotLight').classList.toggle('on', themeMode === 'light');
   $('dotDark').classList.toggle('on', themeMode === 'dark');
