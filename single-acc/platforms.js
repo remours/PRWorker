@@ -19,7 +19,8 @@ async function igPage(op, ...args) {
   const LIKE_SEL = 'svg[aria-label="Like" i], svg[aria-label="Suka" i]';
   const UNLIKE_SEL = 'svg[aria-label="Unlike" i], svg[aria-label="Batal Suka" i]';
   const COMMENT_SEL = 'svg[aria-label="Comment" i], svg[aria-label="Komentar" i]';
-  const INPUT_SEL = 'input[placeholder*="comment" i], input[placeholder*="komentar" i], textarea[placeholder*="comment" i], textarea[placeholder*="komentar" i]';
+  const INPUT_SEL = 'textarea[placeholder*="comment" i], textarea[placeholder*="komentar" i], textarea[aria-label*="comment" i], textarea[aria-label*="komentar" i], input[placeholder*="comment" i], input[placeholder*="komentar" i], input[aria-label*="comment" i], input[aria-label*="komentar" i]';
+  const EDIT_SEL = `${INPUT_SEL}, div[role="textbox"][contenteditable="true"], [contenteditable="true"][aria-label*="comment" i], [contenteditable="true"][aria-label*="komentar" i]`;
 
   const isLimit = () => LIMIT_RX.test(all('[role="dialog"], [role="alertdialog"], [aria-modal="true"]').map(d => (d.innerText || '') + ' ' + (d.textContent || '')).join(' '));
   const outDlg = s => !s.closest('div[role="dialog"]');
@@ -90,45 +91,172 @@ async function igPage(op, ...args) {
     async comment(text) {
       if (isLimit()) return 'rate_limited';
       if (!text) return 'no_comment_text';
-      const findDlg = () => all('div[role="dialog"]').find(d => d.querySelector(`${INPUT_SEL}, div[role="textbox"][contenteditable="true"]`)) || null;
-      const inline = () => document.querySelector(INPUT_SEL);
-      const wrap = el => el.closest('article, main, section') || document.body;
+      const isVis = el => { if (!el || !el.isConnected) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+      const isField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT');
+      const PLACEHOLDER_RX = /^(?:add\s*a?\s*comment|tambahkan\s*komentar|tambah\s*komentar)[.\u2026]*$/i;
+      const richTxt = (el, stripEditors = false) => {
+        if (!el) return '';
+        const c = el.cloneNode(true);
+        if (stripEditors) all('textarea, input, [contenteditable="true"]', c).forEach(n => n.remove());
+        all('img[alt]', c).forEach(img => img.replaceWith(document.createTextNode(img.getAttribute('alt') || '')));
+        return (c.textContent || '').replace(/\u200B/g, '').trim();
+      };
+      const boxVal = el => {
+        if (!el) return '';
+        if (isField(el)) return (el.value || '').trim();
+        const v = richTxt(el);
+        return PLACEHOLDER_RX.test(v) ? '' : v;
+      };
+      const fireClick = el => {
+        if (!el) return;
+        const r = rect(el);
+        const o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) };
+        try { ['pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+        ['mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+        if (typeof el.click === 'function') el.click();
+        else el.dispatchEvent(new MouseEvent('click', o));
+      };
+      const placeCaret = el => {
+        try {
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch {}
+      };
+      const findDlg = () => all('div[role="dialog"]').find(d => isVis(d) && all(EDIT_SEL, d).some(isVis)) || null;
+      const findInline = () => all(EDIT_SEL).find(el => isVis(el) && !el.closest('div[role="dialog"]')) || null;
+      const wrap = el => el.closest('div[role="dialog"], article, main, section') || document.body;
 
       let dlg = findDlg();
-      if (!dlg && inline()) dlg = wrap(inline());
+      if (!dlg && findInline()) dlg = wrap(findInline());
       if (!dlg) {
-        const cSvg = all(COMMENT_SEL).find(outDlg);
-        (cSvg?.closest('[role="button"], button') || cSvg?.parentElement)?.click();
-        for (const end = Date.now() + 7000; !dlg && Date.now() < end;) { await sleep(300); dlg = findDlg(); }
-        if (!dlg && inline()) dlg = wrap(inline());
+        const cSvg = all(COMMENT_SEL).find(s => outDlg(s) && isVis(s));
+        fireClick(cSvg?.closest('[role="button"], button') || cSvg?.parentElement);
+        for (const end = Date.now() + 7000; !dlg && Date.now() < end;) {
+          await sleep(300);
+          dlg = findDlg() || (findInline() ? wrap(findInline()) : null);
+        }
       }
       if (!dlg) return PRIVATE_RX.test(body()) ? 'invalid_link' : 'comment_dialog_not_found';
 
-      const inp = dlg.querySelector(`${INPUT_SEL}, div[role="textbox"][contenteditable="true"]`);
+      const getLiveInp = () => {
+        const ae = document.activeElement;
+        if (isVis(ae) && (ae.matches?.(EDIT_SEL) || ae.isContentEditable)) return ae;
+        return (dlg.isConnected ? all(EDIT_SEL, dlg).find(isVis) : null)
+          || all(EDIT_SEL).find(isVis)
+          || null;
+      };
+      const findPost = activeInp => {
+        const curDlg = (activeInp?.isConnected && wrap(activeInp)) || (dlg.isConnected ? dlg : document.body);
+        const scope = activeInp?.closest('form') || activeInp?.parentElement?.parentElement || curDlg;
+        return [...all('[role="button"], button', scope), ...all('[role="button"], button', curDlg)]
+          .find(b => isVis(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && !b.hasAttribute('aria-haspopup') && /^(?:post|kirim|posting)$/i.test(txt(b))) || null;
+      };
+
+      let inp = getLiveInp();
       if (!inp) return 'textarea_not_found';
-      inp.focus(); inp.click();
+      try { inp.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
       await sleep(200);
-      if (inp.tagName === 'INPUT' || inp.tagName === 'TEXTAREA') {
-        const proto = inp.tagName === 'INPUT' ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-        if (setter) setter.call(inp, text); else inp.value = text;
-        inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
-        inp.dispatchEvent(new Event('change', { bubbles: true }));
-      } else {
-        document.execCommand('insertText', false, text);
+      inp.focus();
+      fireClick(inp);
+      await sleep(350);
+
+      // IG Web sering me-remount <textarea> / mengganti elemen saat kolom komentar pertama kali diklik
+      const refreshed = getLiveInp();
+      if (refreshed && refreshed !== inp) {
+        inp = refreshed;
+        inp.focus();
+        await sleep(200);
+      } else if (refreshed) {
+        inp = refreshed;
       }
-      await sleep(500);
-      const scope = inp.closest('form') || inp.parentElement?.parentElement || dlg;
-      const postBtn = [...all('[role="button"], button', scope), ...all('[role="button"], button', dlg)]
-        .find(b => !b.hasAttribute('aria-haspopup') && /^(post|kirim|posting)$/i.test(txt(b)));
-      if (postBtn && !postBtn.disabled) postBtn.click();
-      else inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
 
       const want = norm(text);
+      const wantKey = want.slice(0, Math.min(want.length, 16));
+      const hasText = el => !!wantKey && norm(boxVal(el)).includes(wantKey);
+      const tryPaste = el => {
+        try {
+          el.focus();
+          if (isField(el)) try { el.select(); } catch {} else placeCaret(el);
+          const dt = new DataTransfer();
+          dt.setData('text/plain', text);
+          el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
+        } catch {}
+      };
+
+      if (isField(inp)) {
+        // Tier 1: execCommand insertText (memicu pipeline input native Chromium + state React)
+        inp.focus();
+        try { inp.select(); } catch {}
+        document.execCommand('insertText', false, text);
+        await sleep(350);
+        inp = getLiveInp() || inp;
+
+        // Tier 2: native value setter + reset React _valueTracker
+        if (!hasText(inp) || !findPost(inp)) {
+          inp.focus();
+          const prev = inp.value;
+          const proto = inp.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          if (setter) setter.call(inp, text); else inp.value = text;
+          try { inp._valueTracker?.setValue(prev === text ? '' : prev); } catch {}
+          inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+          inp.dispatchEvent(new Event('change', { bubbles: true }));
+          await sleep(350);
+          inp = getLiveInp() || inp;
+        }
+
+        // Tier 3: ClipboardEvent paste
+        if (!hasText(inp) || !findPost(inp)) {
+          tryPaste(inp);
+          await sleep(350);
+          inp = getLiveInp() || inp;
+        }
+      } else {
+        // Contenteditable (Meta Lexical)
+        inp.focus();
+        placeCaret(inp);
+        document.execCommand('selectAll', false, null);
+        document.execCommand('insertText', false, text);
+        inp.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+        await sleep(350);
+        inp = getLiveInp() || inp;
+
+        if (!hasText(inp) || !findPost(inp)) {
+          inp.focus();
+          placeCaret(inp);
+          inp.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: text, inputType: 'insertText' }));
+          await sleep(350);
+          inp = getLiveInp() || inp;
+        }
+
+        if (!hasText(inp) || !findPost(inp)) {
+          tryPaste(inp);
+          await sleep(350);
+          inp = getLiveInp() || inp;
+        }
+      }
+
+      if (!hasText(inp)) return `comment_insert_failed(${inp.tagName},ce=${!!inp.isContentEditable})`;
+
+      let postBtn = null;
+      for (const end = Date.now() + 1800; !postBtn && Date.now() < end;) {
+        postBtn = findPost(inp);
+        if (!postBtn) await sleep(200);
+      }
+      if (postBtn) fireClick(postBtn);
+      else inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+
       for (const end = Date.now() + 9000; Date.now() < end;) {
         await sleep(350);
         if (isLimit()) return 'rate_limited';
-        if (norm(dlg.innerText || '').includes(want)) return 'commented';
+        const curInp = getLiveInp();
+        const curDlg = (curInp?.isConnected && wrap(curInp)) || (dlg.isConnected ? dlg : document.body);
+        if (norm(richTxt(curDlg, true)).includes(want)) { await sleep(700); return 'commented'; }
+        if (curInp && !hasText(curInp) && norm(richTxt(document.body, true)).includes(want)) { await sleep(700); return 'commented'; }
       }
       return 'comment_unconfirmed';
     }
