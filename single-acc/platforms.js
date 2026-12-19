@@ -285,7 +285,7 @@ async function ttPage(op, ...args) {
     ready() {
       if (isBlocked()) return 'limit';
       if (document.querySelector(`${FOLLOW_SEL}, [data-e2e="like-icon"], [data-e2e="browse-like-icon"], [data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], [data-e2e*="share" i]`)) return 'ready';
-      if (/\/live(?:\/|$)/i.test(location.pathname) && document.querySelector('video')) return 'ready';
+      if (/\/(?:live|video|photo)(?:\/|$)/i.test(location.pathname) && document.querySelector('video')) return 'ready';
       if (all('button').some(b => ANY_BTN.test(btnTxt(b)))) return 'ready';
       return GONE_RX.test(body()) ? 'invalid' : null;
     },
@@ -336,55 +336,246 @@ async function ttPage(op, ...args) {
     async comment(text) {
       if (!text) return 'no_comment_text';
       if (isBlocked()) return 'rate_limited';
-      const isVis = el => { if (!el) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
-      const INP_SEL = '[data-e2e="comment-input"] div[contenteditable="true"], [data-e2e="comment-input"] [role="textbox"], [data-e2e="comment-input"] [contenteditable="true"], div[class*="DivCommentInput"] div[contenteditable="true"], [contenteditable="true"][aria-label*="comment" i], [contenteditable="true"][aria-label*="komentar" i]';
-      const findInp = () => all(INP_SEL).find(isVis) || null;
-      const PLACEHOLDER_RX = /^(?:add\s*comment|tambahkan\s*komentar|tambah\s*komentar)\.?\.?\.?$/i;
+      const isVis = el => { if (!el || !el.isConnected) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+      const isField = el => !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT');
+      const txtOf = el => (el?.innerText || el?.textContent || '').replace(/\s+/g, ' ').trim();
+      const fireClick = el => {
+        if (!el) return;
+        const r = rect(el);
+        const o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: Math.round(r.left + r.width / 2), clientY: Math.round(r.top + r.height / 2) };
+        try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+        ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+        if (typeof el.click === 'function') el.click();
+        else el.dispatchEvent(new MouseEvent('click', o));
+      };
+      const placeCaret = el => {
+        try {
+          const sel = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(range);
+        } catch {}
+      };
+      const richTxt = (el, stripEditors = false) => {
+        if (!el) return '';
+        const c = el.cloneNode(true);
+        if (stripEditors) all('textarea, input, [contenteditable="true"], [data-e2e="comment-input"]', c).forEach(n => n.remove());
+        all('img[alt]', c).forEach(img => img.replaceWith(document.createTextNode(img.getAttribute('alt') || '')));
+        return (c.textContent || '').replace(/\u200B/g, '').trim();
+      };
+      const INP_SEL = [
+        '[data-e2e="comment-input"] div[contenteditable="true"]',
+        '[data-e2e="comment-input"] [role="textbox"]',
+        '[data-e2e="comment-input"] [contenteditable="true"]',
+        '[data-e2e="comment-input"] textarea',
+        '[data-e2e="comment-input"] input',
+        'div[class*="DivCommentInput"] div[contenteditable="true"]',
+        '[contenteditable="true"][aria-label*="comment" i]',
+        '[contenteditable="true"][aria-label*="komentar" i]',
+        'textarea[placeholder*="comment" i]',
+        'textarea[placeholder*="komentar" i]',
+        'input[placeholder*="comment" i]',
+        'input[placeholder*="komentar" i]',
+        'textarea[aria-label*="comment" i]',
+        'textarea[aria-label*="komentar" i]'
+      ].join(', ');
+      const findInp = () => {
+        const ae = document.activeElement;
+        if (isVis(ae) && (ae.matches?.(INP_SEL) || (ae.isContentEditable && rect(ae).top > innerHeight * 0.45))) return ae;
+        const direct = all(INP_SEL).find(isVis);
+        if (direct) return direct;
+        // Layout 2026: kotak komentar di kanan-bawah panel Comments
+        return all('[contenteditable="true"], [role="textbox"], textarea, input[type="text"]').find(el => {
+          if (!isVis(el)) return false;
+          const r = rect(el);
+          return r.left > innerWidth * 0.50 && r.top > innerHeight * 0.55 && r.width >= 80 && r.height >= 16 && r.height <= 120;
+        }) || null;
+      };
+      const PLACEHOLDER_RX = /^(?:add\s*comment|tambahkan\s*komentar|tambah\s*komentar)[.\u2026]*$/i;
       const boxVal = el => {
-        const t = (el?.innerText || el?.textContent || '').trim();
+        if (!el) return '';
+        if (isField(el)) return (el.value || '').trim();
+        const t = richTxt(el);
         return PLACEHOLDER_RX.test(t) ? '' : t;
       };
 
+      const waitForInp = async ms => {
+        for (const end = Date.now() + ms; Date.now() < end;) {
+          const found = findInp();
+          if (found) return found;
+          await sleep(250);
+        }
+        return null;
+      };
+
+      // Step 1: Buka panel Comments bila kolom "Add comment..." belum tampil
       let box = findInp();
       if (!box) {
-        const icon = all('[data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], button[aria-label*="comment" i], button[aria-label*="komentar" i]').find(isVis);
-        (icon?.closest('button') || icon)?.click();
-        for (const end = Date.now() + 6000; !box && Date.now() < end;) { await sleep(300); box = findInp(); }
+        // 1a. Tab "Comments" di kanan atas panel (layout TikTok 2026: "Comments | You may like")
+        const tab = all('button, [role="tab"], [role="button"], div, span').filter(el => {
+          if (!isVis(el)) return false;
+          const r = rect(el);
+          if (r.left < innerWidth * 0.50 || r.top > 180 || r.height > 64 || r.width > 220) return false;
+          return /^(?:comments?|komentar)(?:\s*\(?[\d.,kKmM]+\)?)?$/i.test(txtOf(el));
+        }).sort((a, b) => rect(a).width * rect(a).height - rect(b).width * rect(b).height)[0];
+        if (tab) {
+          fireClick(tab.closest('button, [role="tab"], [role="button"]') || tab);
+          box = await waitForInp(3000);
+        }
+      }
+      if (!box) {
+        // 1b. Tombol ikon komentar di action bar video
+        const icon = all('[data-e2e="comment-icon"], [data-e2e="browse-comment-icon"], [data-e2e="video-comment"], button[aria-label*="comment" i], [role="button"][aria-label*="comment" i], button[aria-label*="komentar" i], [role="button"][aria-label*="komentar" i]').find(isVis);
+        if (icon) {
+          fireClick(icon.closest('button, [role="button"]') || icon);
+          box = await waitForInp(3500);
+        }
+      }
+      if (!box) {
+        // 1c. Cadangan geometris: tombol tepat di bawah ikon Like di action bar kanan video
+        const likeEl = all('[data-e2e="like-icon"], [data-e2e="browse-like-icon"], button[aria-label*="like" i], button[aria-label*="suka" i]')
+          .find(el => isVis(el) && !el.closest('[data-e2e="comment-list"]'));
+        const likeBtn = likeEl?.closest('button, [role="button"]') || likeEl;
+        if (likeBtn) {
+          const lr = rect(likeBtn);
+          const below = all('button, [role="button"]').filter(b => {
+            if (!isVis(b) || b === likeBtn) return false;
+            const r = rect(b);
+            return Math.abs((r.left + r.width / 2) - (lr.left + lr.width / 2)) <= 36 && r.top >= lr.bottom - 6 && r.top <= lr.bottom + 95;
+          }).sort((a, b) => rect(a).top - rect(b).top)[0];
+          if (below) {
+            fireClick(below);
+            box = await waitForInp(3500);
+          }
+        }
+      }
+      if (!box) {
+        // 1d. Jika panel sudah terbuka tapi placeholder "Add comment..." perlu diklik agar input muncul
+        const ph = all('div, span, p, button').find(el => {
+          if (!isVis(el)) return false;
+          const r = rect(el);
+          return r.left > innerWidth * 0.50 && r.top > innerHeight * 0.55 && PLACEHOLDER_RX.test(txtOf(el));
+        });
+        if (ph) {
+          fireClick(ph);
+          box = await waitForInp(2500);
+        }
       }
       if (!box) return GONE_RX.test(body()) ? 'invalid_link' : 'textarea_not_found';
 
-      box.focus(); box.click();
+      // Step 2: Fokus, klik, re-query bila remount, lalu sisipkan teks terverifikasi
+      box.focus();
+      fireClick(box);
       await sleep(350);
-      document.execCommand('selectAll', false, null);
-      document.execCommand('insertText', false, text);
-      box.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
-      await sleep(300);
+      box = findInp() || box;
 
       const want = norm(text);
-      if (!norm(boxVal(box)).includes(want.slice(0, Math.min(want.length, 10)))) {
+      const wantKey = want.slice(0, Math.min(want.length, 12));
+      const hasText = el => !!wantKey && norm(boxVal(el)).includes(wantKey);
+      const tryPaste = el => {
         try {
+          el.focus();
+          if (isField(el)) try { el.select(); } catch {} else placeCaret(el);
           const dt = new DataTransfer();
           dt.setData('text/plain', text);
-          box.focus();
-          box.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
-          await sleep(300);
+          el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt }));
         } catch {}
+      };
+
+      if (isField(box)) {
+        box.focus();
+        try { box.select(); } catch {}
+        document.execCommand('insertText', false, text);
+        await sleep(300);
+        box = findInp() || box;
+        if (!hasText(box)) {
+          const prev = box.value;
+          const proto = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+          if (setter) setter.call(box, text); else box.value = text;
+          try { box._valueTracker?.setValue(prev === text ? '' : prev); } catch {}
+          box.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+          box.dispatchEvent(new Event('change', { bubbles: true }));
+          await sleep(300);
+        }
+        if (!hasText(box)) { tryPaste(box); await sleep(300); }
+      } else {
+        box.focus();
+        placeCaret(box);
+        document.execCommand('selectAll', false, null);
+        document.execCommand('insertText', false, text);
+        box.dispatchEvent(new InputEvent('input', { bubbles: true, data: text, inputType: 'insertText' }));
+        await sleep(300);
+        box = findInp() || box;
+        if (!hasText(box)) {
+          box.focus();
+          placeCaret(box);
+          box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, cancelable: true, data: text, inputType: 'insertText' }));
+          await sleep(300);
+          box = findInp() || box;
+        }
+        if (!hasText(box)) { tryPaste(box); await sleep(350); box = findInp() || box; }
       }
-      await sleep(450);
+      if (!hasText(box)) return `comment_insert_failed(${box.tagName},ce=${!!box.isContentEditable})`;
+      await sleep(400);
 
-      const postBtn = all('[data-e2e="comment-post"]').find(isVis)
-        || all('button, div[role="button"]').find(el => isVis(el) && /^(post|kirim|posting)$/i.test((el.textContent || '').trim()));
-      if (!postBtn) return 'post_button_not_found';
-      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(ev => postBtn.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window })));
-      if (typeof postBtn.click === 'function') postBtn.click();
+      // Step 3: Klik tombol Post / ikon panah merah (↑) di kanan kolom komentar
+      const findPost = activeBox => {
+        const byE2e = all('[data-e2e="comment-post"]').find(el => isVis(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+        if (byE2e) return byE2e;
+        const byTxt = all('button, div[role="button"], [role="button"]').find(el => {
+          if (!isVis(el) || el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+          const a = (el.getAttribute('aria-label') || '').trim();
+          return /^(?:post|kirim|posting|send)$/i.test(txtOf(el)) || /^(?:post|send|kirim|posting)\b/i.test(a);
+        });
+        if (byTxt) return byTxt;
+        // Layout TikTok 2026: tombol bulat ikon panah ke atas (↑) paling kanan sejajar kotak komentar
+        if (!activeBox || !activeBox.isConnected) return null;
+        const br = rect(activeBox);
+        const cy = br.top + br.height / 2;
+        const pickRow = sel => all(sel).filter(el => {
+          if (!isVis(el) || el === activeBox || activeBox.contains(el) || el.contains(activeBox)) return false;
+          if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+          const meta = `${el.getAttribute('aria-label') || ''} ${el.getAttribute('data-e2e') || ''}`;
+          if (/mention|emoji|smiley|emot|at\b/i.test(meta)) return false;
+          const r = rect(el);
+          return r.width >= 20 && r.width <= 72 && r.height >= 20 && r.height <= 64
+            && Math.abs((r.top + r.height / 2) - cy) <= 34
+            && r.left >= br.right - 8;
+        }).sort((a, b) => rect(b).left - rect(a).left)[0] || null;
+        return pickRow('button, [role="button"]')
+          || all('div, span').filter(el => isVis(el) && el.querySelector('svg') && el !== activeBox && !activeBox.contains(el) && !el.contains(activeBox) && (() => { const r = rect(el); return r.width >= 24 && r.width <= 56 && r.height >= 24 && r.height <= 56 && Math.abs((r.top + r.height / 2) - cy) <= 30 && r.left >= br.right; })()).sort((a, b) => rect(b).left - rect(a).left)[0]
+          || null;
+      };
 
-      for (const end = Date.now() + 7000; Date.now() < end;) {
+      let postBtn = null;
+      for (const end = Date.now() + 1500; !postBtn && Date.now() < end;) {
+        postBtn = findPost(box);
+        if (!postBtn) await sleep(200);
+      }
+      if (postBtn) fireClick(postBtn);
+      else box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+
+      // Step 4: Konfirmasi komentar terbit di panel Comments lalu beri jeda sebelum SS
+      const rightPanelHasComment = () => {
+        const listEl = document.querySelector('[data-e2e="comment-list"]');
+        if (listEl && norm(richTxt(listEl, true)).includes(want)) return true;
+        return all('div, section, aside').some(el => {
+          if (!isVis(el)) return false;
+          const r = rect(el);
+          if (r.left < innerWidth * 0.50 || r.width < 180 || r.height < 120) return false;
+          return norm(richTxt(el, true)).includes(want);
+        });
+      };
+
+      for (const end = Date.now() + 8000; Date.now() < end;) {
         await sleep(350);
         if (isBlocked()) return 'rate_limited';
-        const listTxt = document.querySelector('[data-e2e="comment-list"]')?.innerText || '';
-        if (want && norm(listTxt).includes(want)) { await sleep(800); return 'commented'; }
+        if (want && rightPanelHasComment()) { await sleep(1000); return 'commented'; }
         const cur = findInp();
-        if (cur && norm(boxVal(cur)) === '') { await sleep(800); return 'commented'; }
+        if (cur && norm(boxVal(cur)) === '') { await sleep(1200); return 'commented'; }
       }
       return 'comment_unconfirmed';
     },
