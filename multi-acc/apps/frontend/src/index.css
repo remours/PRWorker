@@ -3,74 +3,77 @@
 @tailwind utilities;
 
 @layer base {
+  /* Auto Task — Palet Biru Slate + Amber (sinkron dengan ekstensi Single-Acc) */
   :root {
-    --bg: #EEF2E6;
+    color-scheme: light;
+    --bg: #F4F6F8;
     --surface: #FFFFFF;
-    --surface-subtle: #E6ECDC;
-    --surface-hover: #EDF3E3;
-    --border: #D9E2CC;
-    --ink: #0F2A20;
-    --muted: #55615A;
+    --surface-subtle: #EDF1F6;
+    --surface-hover: #E9EEF5;
+    --border: #DDE3EA;
+    --ink: #1D2733;
+    --muted: #687586;
 
-    --forest: #0F3D2E;
-    --forest-ink: #F2F7F3;
-    --forest-muted: #A8C8B9;
+    --forest: #12233F;
+    --forest-ink: #F1F5FA;
+    --forest-muted: #9EB5D4;
     --forest-border: rgba(255, 255, 255, 0.16);
 
-    --green: #1F9D63;
-    --green-text: #1B6B45;
+    --green: #2563EB;
+    --green-text: #1D4ED8;
 
-    --lime: #B8F04A;
-    --lime-ink: #0F2A20;
-    --lime-card: #CDEB7A;
-    --lime-card-ink: #0F2A20;
-    --lime-track: #EEF5DF;
-    --row-selected: #EDF8D4;
-    --dot-muted: #9BA79E;
+    --lime: #E8A317;
+    --lime-ink: #1D2733;
+    --lime-card: #E6F0FF;
+    --lime-card-ink: #12233F;
+    --lime-track: #D4E3FA;
+    --row-selected: #EBF2FF;
+    --dot-muted: #98A6B8;
 
-    --success: #0B6B57;
-    --success-bg: #DDF3EA;
-    --warn: #7A5200;
-    --warn-bg: #FFF1D6;
-    --danger: #A8321A;
-    --danger-bg: #FDE8E4;
-    --info: #1D3F9E;
-    --info-bg: #E3ECFF;
+    --success: #16A34A;
+    --success-bg: #E3F8EC;
+    --warn: #9A6700;
+    --warn-bg: #FFF3D6;
+    --danger: #C0392B;
+    --danger-bg: #FDEAE8;
+    --info: #1D4ED8;
+    --info-bg: #E6F0FF;
   }
 
   .dark {
-    --bg: #0B1712;
-    --surface: #11221B;
-    --surface-subtle: #182D24;
-    --surface-hover: #1D362B;
-    --border: #254135;
-    --ink: #EBF2EC;
-    --muted: #9AB0A4;
+    color-scheme: dark;
+    --bg: #161B22;
+    --surface: #1E242E;
+    --surface-subtle: #242C38;
+    --surface-hover: #293241;
+    --border: #2B333E;
+    --ink: #E8EDF3;
+    --muted: #9AA7B5;
 
-    --forest: #174B38;
-    --forest-ink: #F2F7F3;
-    --forest-muted: #B4D4C5;
-    --forest-border: rgba(255, 255, 255, 0.16);
+    --forest: #12233F;
+    --forest-ink: #E8EDF3;
+    --forest-muted: #8FC1FF;
+    --forest-border: rgba(143, 193, 255, 0.22);
 
-    --green: #2BB673;
-    --green-text: #6CE0A6;
+    --green: #6AA6FF;
+    --green-text: #8FC1FF;
 
-    --lime: #B8F04A;
-    --lime-ink: #0F2A20;
-    --lime-card: #224429;
-    --lime-card-ink: #E6F8BF;
-    --lime-track: rgba(255, 255, 255, 0.16);
-    --row-selected: #1B3829;
-    --dot-muted: #587266;
+    --lime: #EAB543;
+    --lime-ink: #1D2733;
+    --lime-card: #192A44;
+    --lime-card-ink: #DCEBFF;
+    --lime-track: rgba(143, 193, 255, 0.18);
+    --row-selected: #1B2C47;
+    --dot-muted: #556377;
 
-    --success: #6AE0B5;
-    --success-bg: #12382C;
-    --warn: #F5C76B;
-    --warn-bg: #382A10;
-    --danger: #FF947D;
-    --danger-bg: #3D1B14;
-    --info: #9BB8FF;
-    --info-bg: #16254A;
+    --success: #22C55E;
+    --success-bg: rgba(34, 197, 94, 0.14);
+    --warn: #EAB543;
+    --warn-bg: rgba(234, 181, 67, 0.16);
+    --danger: #FF8A7A;
+    --danger-bg: rgba(255, 138, 122, 0.14);
+    --info: #8FC1FF;
+    --info-bg: rgba(106, 166, 255, 0.16);
   }
 
   * {
@@ -95,7 +98,7 @@
   }
   ::-webkit-scrollbar-thumb {
     background: var(--border);
-    border-radius: 999px;
+    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--muted);
@@ -104,43 +107,43 @@
 
 @layer components {
   .rhythm-card {
-    @apply bg-surface border border-border rounded-[26px] p-5;
+    @apply bg-surface border border-border rounded-[14px] p-5;
   }
   .rhythm-card-hero {
-    @apply bg-forest text-forest-ink rounded-[26px] rounded-bl-[10px] p-5;
+    @apply bg-forest text-forest-ink border border-forest-border rounded-[14px] p-5;
   }
   .rhythm-card-lime {
-    @apply bg-lime-card text-lime-card-ink rounded-[26px] p-5;
+    @apply bg-lime-card text-lime-card-ink border border-border rounded-[14px] p-5;
   }
 
   .btn-lime {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
-           bg-lime text-lime-ink font-medium text-sm transition-colors
+    @apply inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-[8px]
+           bg-lime text-lime-ink font-semibold text-sm transition-all
            hover:brightness-95 disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-forest {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
-           bg-forest text-forest-ink font-medium text-sm transition-colors
+    @apply inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-[8px]
+           bg-forest text-forest-ink font-medium text-sm transition-opacity
            hover:opacity-90 disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-surface {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+    @apply inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-[8px]
            bg-surface border border-border text-ink font-medium text-sm transition-colors
            hover:bg-surface-hover disabled:opacity-50 disabled:pointer-events-none;
   }
   .btn-danger-outline {
-    @apply inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-[10px]
+    @apply inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 rounded-[8px]
            bg-surface border border-border text-status-danger font-medium text-sm transition-colors
            hover:bg-status-danger-bg disabled:opacity-50 disabled:pointer-events-none;
   }
 
   .rhythm-input {
-    @apply w-full min-h-[44px] px-3.5 py-2 rounded-[10px] bg-surface border border-border
+    @apply w-full min-h-[42px] px-3.5 py-2 rounded-[8px] bg-bg border border-border
            text-sm text-ink placeholder:text-muted focus:outline-none focus:border-emerald;
   }
 
   .pill-badge {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-xs font-medium;
   }
   .badge-success {
     @apply pill-badge bg-status-success-bg text-status-success;

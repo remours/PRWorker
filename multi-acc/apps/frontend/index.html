@@ -8,9 +8,9 @@
     <script>
       (function () {
         try {
-          if ((localStorage.getItem('autotask_theme') || localStorage.getItem('rhythm_theme')) === 'dark') {
-            document.documentElement.classList.add('dark');
-          }
+          var saved = localStorage.getItem('autotask_theme') || localStorage.getItem('rhythm_theme') || 'auto';
+          var isDark = saved === 'dark' || (saved === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
         } catch (e) {}
       })();
     </script>

@@ -6,7 +6,7 @@ import { RhythmTheme, useThemeStore } from '@/store/useThemeStore';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { BrowserChannel, DashboardLocale, WorkerOperationalSettings } from '@pr-worker/shared';
-import { Save, Loader2, Sun, Moon } from 'lucide-react';
+import { Save, Loader2, Sun, Moon, Contrast } from 'lucide-react';
 
 export function Settings() {
   const t = useT();
@@ -79,9 +79,10 @@ export function Settings() {
             <p className="text-xs text-forest-muted">{t.settings.themeDesc}</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             {(
               [
+                { key: 'auto', label: 'Auto (Sistem)', Icon: Contrast },
                 { key: 'light', label: t.settings.themeLight, Icon: Sun },
                 { key: 'dark', label: t.settings.themeDark, Icon: Moon },
               ] as Array<{ key: RhythmTheme; label: string; Icon: typeof Sun }>

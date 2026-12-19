@@ -82,7 +82,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
               to={to}
               onClick={onClose}
               className={cn(
-                'flex items-center gap-3 min-h-[44px] px-4 rounded-full text-sm font-medium transition-colors',
+                'flex items-center gap-3 min-h-[42px] px-3.5 rounded-[8px] text-sm font-medium transition-colors',
                 isActive
                   ? 'bg-forest text-forest-ink'
                   : 'text-ink hover:bg-surface-hover'
@@ -90,7 +90,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             >
               <span
                 className={cn(
-                  'w-2 h-2 rounded-full shrink-0',
+                  'w-2 h-2 rounded-[2px] shrink-0',
                   isActive ? 'bg-lime' : 'bg-[var(--dot-muted)]'
                 )}
                 aria-hidden="true"
@@ -121,7 +121,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         })}
       </nav>
 
-      <div className="mt-4 bg-surface border border-border rounded-[20px] p-4 space-y-2 text-xs">
+      <div className="mt-4 bg-surface border border-border rounded-[12px] p-3.5 space-y-2 text-xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-muted">{t.nav.workerStatus}</span>
           <WorkerStatusText state={workerState} />

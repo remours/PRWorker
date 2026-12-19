@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
-import { Menu } from 'lucide-react';
+import { Menu, Sun, Moon, Contrast } from 'lucide-react';
 import { useStatsStore } from '@/store/useStatsStore';
 import { useI18nStore, useT } from '@/lib/i18n';
+import { useThemeStore } from '@/store/useThemeStore';
 import { useAppShell } from './AppShell';
 import api from '@/lib/api';
 
@@ -20,8 +21,12 @@ export function Topbar({
 }: TopbarProps) {
   const { stats, connected } = useStatsStore();
   const { locale, toggleLocale } = useI18nStore();
+  const { theme, cycleTheme } = useThemeStore();
   const { openMobileNav } = useAppShell();
   const t = useT();
+
+  const themeLabel = theme === 'auto' ? 'Auto' : theme === 'light' ? 'Siang' : 'Malam';
+  const ThemeIcon = theme === 'auto' ? Contrast : theme === 'light' ? Sun : Moon;
 
   async function handleToggleLang() {
     const next = locale === 'id' ? 'en' : 'id';
@@ -88,9 +93,24 @@ export function Topbar({
 
         <button
           type="button"
+          onClick={cycleTheme}
+          title={`Tema: ${themeLabel} (klik untuk ganti)`}
+          aria-label={`Tema: ${themeLabel}`}
+          className="inline-flex items-center justify-center gap-2 min-h-[42px] px-3 rounded-[8px] bg-surface border border-border text-ink hover:bg-surface-hover transition-colors"
+        >
+          <ThemeIcon size={15} />
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            <i className={`block w-1.5 h-1.5 rounded-[1px] ${theme === 'auto' ? 'bg-emerald' : 'bg-border'}`} />
+            <i className={`block w-1.5 h-1.5 rounded-[1px] ${theme === 'light' ? 'bg-emerald' : 'bg-border'}`} />
+            <i className={`block w-1.5 h-1.5 rounded-[1px] ${theme === 'dark' ? 'bg-emerald' : 'bg-border'}`} />
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={handleToggleLang}
           title="Switch Bahasa Indonesia / English"
-          className="inline-flex items-center justify-center min-h-[44px] px-3.5 rounded-[10px] bg-surface border border-border text-xs font-medium text-ink hover:bg-surface-hover transition-colors"
+          className="inline-flex items-center justify-center min-h-[42px] px-3.5 rounded-[8px] bg-surface border border-border text-xs font-medium text-ink hover:bg-surface-hover transition-colors"
         >
           <span className={locale === 'id' ? 'font-semibold text-ink' : 'text-muted'}>ID</span>
           <span className="mx-1 text-muted">/</span>

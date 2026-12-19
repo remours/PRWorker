@@ -26,13 +26,13 @@ export function ToggleSwitch({
         aria-label={ariaLabel}
         className={cn(
           'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border border-border transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-          checked ? 'bg-forest border-forest' : 'bg-surface-subtle'
+          checked ? 'bg-emerald border-emerald' : 'bg-surface-subtle'
         )}
       >
         <SwitchPrimitive.Thumb
           className={cn(
             'pointer-events-none block h-4 w-4 rounded-full transition-transform',
-            checked ? 'translate-x-6 bg-lime' : 'translate-x-1 bg-muted'
+            checked ? 'translate-x-6 bg-white' : 'translate-x-1 bg-muted'
           )}
         />
       </SwitchPrimitive.Root>

@@ -1,12 +1,14 @@
 import { cn } from '@/lib/utils';
+import { useThemeStore } from '@/store/useThemeStore';
 
 export function RhythmLogoMark({ className }: { className?: string }) {
+  const { resolvedTheme } = useThemeStore();
   return (
     <img
-      src="/logo.png"
+      src={resolvedTheme === 'dark' ? '/logo-dark.svg' : '/logo-light.svg'}
       alt="Auto Task"
       className={cn(
-        'w-10 h-10 rounded-[12px] object-cover border border-border shrink-0',
+        'w-9 h-9 rounded-[8px] object-cover shrink-0',
         className
       )}
     />
