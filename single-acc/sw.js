@@ -345,10 +345,11 @@ async function mainLoop(myRunId) {
           const uF = hourlyFollowUsed[n] || 0;
           const uC = hourlyCommentUsed[n] || 0;
           const m = prefs.followHourlyMax[n] ?? 10;
+          const commMax = m > 0 ? m : 5;
           const allow = {
-            follow: prefs.types.follow && uF < m && Date.now() >= (cooldowns[n] || 0),
+            follow: prefs.types.follow && m > 0 && uF < m && Date.now() >= (cooldowns[n] || 0),
             like: !!prefs.types.like,
-            comment: n === 'sc' ? false : (!!prefs.types.comment && uC < m),
+            comment: n === 'sc' ? false : (!!prefs.types.comment && uC < commMax),
             share: n === 'tt' && prefs.types.share !== false
           };
           allowedByNet[n] = allow;
@@ -421,7 +422,8 @@ async function mainLoop(myRunId) {
           const hrUsed = hourlyFollowUsed[targetNet] || 0;
           const hrCommUsed = hourlyCommentUsed[targetNet] || 0;
           const hrMax = prefs.followHourlyMax[targetNet] ?? 10;
-          const followAllowed = prefs.types.follow && hrUsed < hrMax && Date.now() >= (cooldowns[targetNet] || 0);
+          const hrCommMax = hrMax > 0 ? hrMax : 5;
+          const followAllowed = prefs.types.follow && hrMax > 0 && hrUsed < hrMax && Date.now() >= (cooldowns[targetNet] || 0);
           allowedTypes = allowedByNet[targetNet];
 
           if (!allowedTypes.follow && !allowedTypes.like && !allowedTypes.comment && !allowedTypes.share) {
@@ -455,8 +457,8 @@ async function mainLoop(myRunId) {
           if (!pick || (pick.status !== 'selected' && pick.status !== 'has_in_progress')) {
             const note = pick?.status === 'skipped_all'
               ? ' (task tersisa sudah di-skip)'
-              : ((!followAllowed && prefs.types.follow) || (targetNet !== 'sc' && prefs.types.comment && hrCommUsed >= hrMax)
-                  ? ` (jam ini F:${hrUsed}/${hrMax}${targetNet === 'sc' ? '' : ` C:${hrCommUsed}/${hrMax}`})`
+              : ((!followAllowed && prefs.types.follow) || (targetNet !== 'sc' && prefs.types.comment && hrCommUsed >= hrCommMax)
+                  ? ` (jam ini F:${hrMax > 0 ? `${hrUsed}/${hrMax}` : 'OFF'}${targetNet === 'sc' ? '' : ` C:${hrCommUsed}/${hrCommMax}`})`
                   : '');
             await addLog(targetNet, `Tidak ada task cocok di ${NET_LABELS[targetNet]}${note} [net: ${selRes}, filter: ${fRes}], geser...`);
             netIdx++; emptySweeps++;
@@ -792,10 +794,11 @@ async function mainLoop(myRunId) {
         const hrNow = (latest.followTs[targetNet] || []).length;
         const hrCommNow = (latest.commentTs[targetNet] || []).length;
         const hrCap = latest.prefs.followHourlyMax[targetNet];
-        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Jam ini F:${hrNow}/${hrCap}${targetNet === 'sc' ? '' : ` C:${hrCommNow}/${hrCap}`}`);
+        const hrCommCap = hrCap > 0 ? hrCap : 5;
+        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Jam ini F:${hrCap > 0 ? `${hrNow}/${hrCap}` : 'OFF'}${targetNet === 'sc' ? '' : ` C:${hrCommNow}/${hrCommCap}`}`);
 
         if (latest.prefs.smartRest !== false) {
-          const followBlocked = latest.prefs.types.follow && (hrNow >= hrCap || Date.now() < (latest.cooldowns[targetNet] || 0));
+          const followBlocked = latest.prefs.types.follow && hrCap > 0 && (hrNow >= hrCap || Date.now() < (latest.cooldowns[targetNet] || 0));
           if (taskType === 'follow') nonFollowStreak = 0;
           else if (followBlocked) nonFollowStreak++;
 

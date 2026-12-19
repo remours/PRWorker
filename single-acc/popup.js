@@ -59,21 +59,25 @@ function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal, enabled)
   const usedF = Number(hourlyFollow || 0);
   const usedC = netKey === 'sc' ? 0 : Number(hourlyComment || 0);
   const limit = Math.max(0, Number(maxVal || 0));
+  const commLimit = limit > 0 ? limit : 5;
   const usedEl = $(`used${capKey}`);
   usedEl.textContent = usedC > 0 ? `${usedF}\u2013${usedC}` : String(usedF);
   usedEl.title = netKey === 'sc'
-    ? `Follow jam ini: ${usedF}/${limit}`
-    : `Jam ini — Follow: ${usedF}/${limit} · Komen/Reply: ${usedC}/${limit}`;
+    ? (limit > 0 ? `Follow jam ini: ${usedF}/${limit}` : 'Follow nonaktif (0)')
+    : (limit > 0
+        ? `Jam ini — Follow: ${usedF}/${limit} · Komen/Reply: ${usedC}/${limit}`
+        : `Follow nonaktif (0) · Komen/Reply jam ini: ${usedC}/${commLimit}`);
   $(`sub${capKey}`).textContent = netKey === 'sc'
     ? `F:${counts?.follow || 0} · L:${counts?.like || 0}`
     : netKey === 'tt'
       ? `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0} · S:${counts?.share || 0}`
       : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
-  const peak = Math.max(usedF, usedC);
-  const pct = limit > 0 ? Math.min(100, Math.round((peak / limit) * 100)) : (peak > 0 ? 100 : 0);
+  const pct = limit > 0
+    ? Math.min(100, Math.round((Math.max(usedF, usedC) / limit) * 100))
+    : (netKey === 'sc' ? 0 : Math.min(100, Math.round((usedC / commLimit) * 100)));
   const barEl = $(`bar${capKey}`);
   barEl.style.width = `${pct}%`;
-  barEl.classList.toggle('warn', limit > 0 && pct >= 80);
+  barEl.classList.toggle('warn', pct >= 80);
   $(`row${capKey}`)?.classList.toggle('is-off', !enabled);
 }
 
