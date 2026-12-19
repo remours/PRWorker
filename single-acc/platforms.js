@@ -711,7 +711,7 @@ async function xPage(op, ...args) {
         }
         const cur = findBox();
         if (!cur || (norm(boxVal(cur)) === '' && !findPost(cur))) {
-          for (let j = 0; j < 6; j++) {
+          for (let j = 0; j < 5; j++) {
             await sleep(300);
             const m2 = matchTweets();
             if (m2.length > beforeCount) {
@@ -720,6 +720,20 @@ async function xPage(op, ...args) {
               if (r.bottom > innerHeight - 20 || r.top < 0) newest.scrollIntoView({ behavior: 'instant', block: 'center' });
               await sleep(700);
               return 'commented';
+            }
+          }
+          // Jika balasan tidak otomatis tampil di daftar (misal thread ramai), klik "View" pada toast "Your post was sent."
+          const toast = all('[data-testid="toast"], [role="alert"], [role="status"], div').find(el => {
+            if (!isVis(el)) return false;
+            const r = rect(el);
+            return r.top > innerHeight * 0.65 && r.height < 120 && /your\s+(?:post|reply)\s+was\s+sent|postingan\s+anda\s+telah\s+dikirim|balasan\s+anda\s+telah\s+dikirim/i.test(el.innerText || '');
+          });
+          const viewBtn = toast && all('a, button, [role="button"]', toast).find(el => isVis(el) && /^(?:view|lihat)$/i.test(txt(el)));
+          if (viewBtn) {
+            humanClick(viewBtn);
+            for (const end2 = Date.now() + 3500; Date.now() < end2;) {
+              await sleep(300);
+              if (matchTweets().length > 0) { await sleep(700); return 'commented'; }
             }
           }
           await sleep(600);
