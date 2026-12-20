@@ -1158,7 +1158,7 @@ async function scPage(op, ...args) {
 
   const findLikeBtn = () => {
     const d = getDoc();
-    const main = all('.listenEngagement button.sc-button-like, .listenEngagement__actions button.sc-button-like, .soundActions button.sc-button-like, [class*="engagement" i] button.sc-button-like', d)
+    const main = all('.listenEngagement button.sc-button-like, .listenEngagement__actions button.sc-button-like, .soundActions button.sc-button-like, [class*="playlist" i] button.sc-button-like, [class*="engagement" i] button.sc-button-like', d)
       .filter(b => isVis(b) && !b.closest(EXCL_LIKE))
       .sort((a, b) => rect(a).top - rect(b).top);
     if (main[0]) return main[0];
@@ -1171,7 +1171,7 @@ async function scPage(op, ...args) {
       .filter(b => {
         if (!isVis(b) || b.closest(EXCL_LIKE)) return false;
         const r = rect(b);
-        if (r.top < 20 || r.top > 600) return false;
+        if (r.top < 20 || r.top > 650) return false;
         return labels(b).some(s => LIKE_ARIA.test(s) && !/comment|komentar/i.test(s));
       })
       .sort((a, b) => {
@@ -1190,21 +1190,34 @@ async function scPage(op, ...args) {
     return fallback[0] || null;
   };
 
+  const hasOrangeHeart = btn => {
+    if (!btn) return false;
+    const win = btn.ownerDocument?.defaultView || window;
+    const isWarm = css => {
+      if (!css) return false;
+      if (/#(?:ff5500|f50|ff3300|e53935|ff4500|ff3b30|ff5200)/i.test(css)) return true;
+      for (const m of css.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/gi)) {
+        const r = +m[1], g = +m[2], b = +m[3], a = m[4] === undefined ? 1 : parseFloat(m[4]);
+        if (a >= 0.7 && r >= 200 && g <= 130 && b <= 70 && r - b >= 140) return true;
+      }
+      return false;
+    };
+    const nodes = [btn, ...all('svg, path, use, i, span', btn)];
+    return nodes.some(n => {
+      const st = win.getComputedStyle(n);
+      if (isWarm(`${st.fill} ${st.color} ${st.stroke}`)) return true;
+      const before = win.getComputedStyle(n, '::before');
+      return isWarm(`${before.color} ${before.backgroundColor}`);
+    });
+  };
+
   const isLiked = btn => {
     if (!btn) return false;
     if (btn.classList.contains('sc-button-selected') || btn.getAttribute('aria-pressed') === 'true' || btn.getAttribute('data-liked') === 'true') return true;
     if (labels(btn).some(s => /^(?:unlike|liked|remove\s+from\s+likes|batal\s*suka|disukai)\b/i.test(s))) return true;
     if (/MuiIconButton-colorContrast/i.test(btn.className || '') && isBrightPill(btn)) return true;
+    if (hasOrangeHeart(btn)) return true;
     return false;
-  };
-
-  const hasOrangeHeart = btn => {
-    if (!btn) return false;
-    const win = btn.ownerDocument?.defaultView || window;
-    return all('svg, path', btn).some(n => {
-      const st = win.getComputedStyle(n);
-      return /rgb\(\s*255\s*,\s*(?:85|80|51|102)\s*,\s*0\s*\)|#ff5500|#f50/i.test(`${st.fill} ${st.color} ${st.stroke}`);
-    });
   };
 
   const parseCount = btn => {
