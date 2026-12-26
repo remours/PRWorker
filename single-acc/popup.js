@@ -54,6 +54,40 @@ $('themeBtn').addEventListener('click', async () => {
 
 $('brandLogo')?.addEventListener('error', e => { e.target.style.display = 'none'; });
 
+const NET_ORDER = ['ig', 'tt', 'x', 'sc'];
+const NET_LABELS = { ig: 'Instagram', tt: 'TikTok', x: 'X (Twitter)', sc: 'SoundCloud' };
+const SEL_KEY = 'pr_aio_selected_net_v1';
+const DEFAULT_TYPES_BY_NET = {
+  ig: { follow: true, like: true, comment: true, share: false },
+  tt: { follow: true, like: true, comment: true, share: true },
+  x:  { follow: true, like: true, comment: true, share: false },
+  sc: { follow: true, like: true, comment: false, share: false }
+};
+
+let selectedNet = 'ig';
+let typesByNet = structuredClone(DEFAULT_TYPES_BY_NET);
+let lastNets = { ig: true, tt: true, x: true, sc: true };
+
+function renderSelectedNet() {
+  for (const n of NET_ORDER) {
+    const cap = n.charAt(0).toUpperCase() + n.slice(1);
+    $(`row${cap}`)?.classList.toggle('is-selected', n === selectedNet);
+  }
+  const nt = typesByNet[selectedNet] || DEFAULT_TYPES_BY_NET[selectedNet];
+  $('selNetTitle').textContent = `Task: ${NET_LABELS[selectedNet]}`;
+  const isOn = !!lastNets[selectedNet];
+  $('selNetState').textContent = isOn ? 'Aktif' : 'Nonaktif';
+  $('selNetState').classList.toggle('is-off', !isOn);
+
+  $('chkFollow').checked = !!nt.follow;
+  $('chkLike').checked = !!nt.like;
+  $('chkComment').checked = selectedNet === 'sc' ? false : !!nt.comment;
+  $('chkShare').checked = selectedNet === 'tt' ? nt.share !== false : false;
+
+  $('lblComment').classList.toggle('hidden', selectedNet === 'sc');
+  $('lblShare').classList.toggle('hidden', selectedNet !== 'tt');
+}
+
 function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal, enabled) {
   const capKey = netKey.charAt(0).toUpperCase() + netKey.slice(1);
   const usedF = Number(hourlyFollow || 0);
@@ -89,20 +123,29 @@ function render(st) {
   $('startBtn').classList.toggle('hidden', !!st.running);
   $('stopBtn').classList.toggle('hidden', !st.running);
 
-  $('netIg').checked = !!st.prefs.networks.ig;
-  $('netTt').checked = !!st.prefs.networks.tt;
-  $('netX').checked  = !!st.prefs.networks.x;
-  $('netSc').checked = !!st.prefs.networks.sc;
+  lastNets = {
+    ig: !!st.prefs.networks.ig,
+    tt: !!st.prefs.networks.tt,
+    x:  !!st.prefs.networks.x,
+    sc: !!st.prefs.networks.sc
+  };
+  if (st.prefs.typesByNet) {
+    for (const n of NET_ORDER) {
+      typesByNet[n] = { ...DEFAULT_TYPES_BY_NET[n], ...(st.prefs.typesByNet[n] || {}) };
+    }
+  }
+
+  $('netIg').checked = lastNets.ig;
+  $('netTt').checked = lastNets.tt;
+  $('netX').checked  = lastNets.x;
+  $('netSc').checked = lastNets.sc;
 
   $('maxIg').value = st.prefs.followHourlyMax.ig;
   $('maxTt').value = st.prefs.followHourlyMax.tt;
   $('maxX').value  = st.prefs.followHourlyMax.x;
   $('maxSc').value = st.prefs.followHourlyMax.sc;
 
-  $('chkFollow').checked  = !!st.prefs.types.follow;
-  $('chkLike').checked    = !!st.prefs.types.like;
-  $('chkComment').checked = !!st.prefs.types.comment;
-  $('chkShare').checked   = st.prefs.types.share !== false;
+  renderSelectedNet();
   $('chkRest').checked    = st.prefs.smartRest !== false;
   $('chkMin').checked     = !!st.prefs.minEnabled;
   $('minVal').value       = st.prefs.minValue;
@@ -144,9 +187,23 @@ async function savePrefs() {
   const delayMaxSec = Math.max(delayMinSec, Math.max(4, parseInt($('delayMax').value || '14', 10)));
   $('delayMin').value = delayMinSec;
   $('delayMax').value = delayMaxSec;
+
+  typesByNet[selectedNet] = {
+    follow: $('chkFollow').checked,
+    like: $('chkLike').checked,
+    comment: selectedNet === 'sc' ? false : $('chkComment').checked,
+    share: selectedNet === 'tt' ? $('chkShare').checked : false
+  };
+  lastNets = {
+    ig: $('netIg').checked,
+    tt: $('netTt').checked,
+    x:  $('netX').checked,
+    sc: $('netSc').checked
+  };
   const prefs = {
-    networks: { ig: $('netIg').checked, tt: $('netTt').checked, x: $('netX').checked, sc: $('netSc').checked },
-    types: { follow: $('chkFollow').checked, like: $('chkLike').checked, comment: $('chkComment').checked, share: $('chkShare').checked },
+    networks: { ...lastNets },
+    types: { ...typesByNet[selectedNet] },
+    typesByNet: structuredClone(typesByNet),
     followHourlyMax: {
       ig: Math.max(0, parseInt($('maxIg').value || '10', 10)),
       tt: Math.max(0, parseInt($('maxTt').value || '5', 10)),
@@ -162,6 +219,16 @@ async function savePrefs() {
   await chrome.runtime.sendMessage({ type: 'aio_save_prefs', prefs });
   refresh();
 }
+
+document.querySelectorAll('.net-sel-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const net = btn.dataset.net;
+    if (!NET_ORDER.includes(net)) return;
+    selectedNet = net;
+    renderSelectedNet();
+    try { await chrome.storage.local.set({ [SEL_KEY]: selectedNet }); } catch {}
+  });
+});
 
 ['netIg', 'netTt', 'netX', 'netSc', 'maxIg', 'maxTt', 'maxX', 'maxSc', 'chkFollow', 'chkLike', 'chkComment', 'chkShare', 'chkRest', 'chkMin', 'minVal', 'delayMin', 'delayMax']
   .forEach(id => $(id).addEventListener('change', savePrefs));
@@ -184,5 +251,9 @@ $('clearLogs').addEventListener('click', async () => {
 
 chrome.runtime.onMessage.addListener(m => { if (m?.type === 'aio_state_updated') refresh(); });
 setInterval(refresh, 15000);
+chrome.storage.local.get(SEL_KEY).then(res => {
+  if (NET_ORDER.includes(res?.[SEL_KEY])) selectedNet = res[SEL_KEY];
+  renderSelectedNet();
+}).catch(() => {});
 initTheme();
 refresh();

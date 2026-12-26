@@ -210,17 +210,23 @@
     }
 
     .net-row {
-      padding: 5px 0;
+      padding: 5px 6px;
+      margin: 0 -6px;
+      border-radius: 8px;
       border-bottom: 1px solid var(--line);
       display: flex;
       flex-direction: column;
       gap: 4px;
-      transition: opacity 0.15s ease;
+      transition: opacity 0.15s ease, background-color 0.15s ease;
     }
 
     .net-row:last-child {
       border-bottom: 0;
-      padding-bottom: 2px;
+      padding-bottom: 4px;
+    }
+
+    .net-row.is-selected {
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
     }
 
     .net-row.is-off {
@@ -239,11 +245,27 @@
       align-items: center;
       gap: 6px;
       min-width: 0;
-      cursor: pointer;
+      flex: 1;
       user-select: none;
     }
 
-    .net-left input[type="checkbox"] {
+    .net-dot-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      margin: -4px 0 -4px -3px;
+      border-radius: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .net-dot-btn:hover {
+      background: color-mix(in srgb, var(--text) 8%, transparent);
+    }
+
+    .net-dot-btn input[type="checkbox"] {
       position: absolute;
       opacity: 0;
       width: 0;
@@ -252,16 +274,57 @@
     }
 
     .net-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 2px;
+      width: 9px;
+      height: 9px;
+      border-radius: 2.5px;
       background: var(--accent);
       flex-shrink: 0;
-      transition: background-color 0.15s ease;
+      transition: background-color 0.15s ease, transform 0.12s ease;
     }
 
     .net-row.is-off .net-dot {
       background: var(--muted);
+    }
+
+    .net-sel-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: -2px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .panel-head-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .panel-head-sub {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .panel-head-sub.is-off {
+      color: var(--muted);
     }
 
     .net-name {
@@ -634,14 +697,18 @@
       </div>
 
       <div class="net-list">
-        <div class="net-row" id="rowIg">
+        <div class="net-row is-selected" id="rowIg" data-net="ig">
           <div class="net-top">
-            <label class="net-left" title="Klik untuk aktif/nonaktifkan Instagram">
-              <input id="netIg" type="checkbox" checked />
-              <span class="net-dot" aria-hidden="true"></span>
-              <span class="net-name">Instagram</span>
-              <span class="sub-stat" id="subIg">F:0 · L:0 · C:0</span>
-            </label>
+            <div class="net-left">
+              <label class="net-dot-btn" title="Klik titik untuk aktif/nonaktifkan Instagram">
+                <input id="netIg" type="checkbox" checked />
+                <span class="net-dot" aria-hidden="true"></span>
+              </label>
+              <button type="button" class="net-sel-btn" data-net="ig" title="Klik untuk atur jenis task Instagram">
+                <span class="net-name">Instagram</span>
+                <span class="sub-stat" id="subIg">F:0 · L:0 · C:0</span>
+              </button>
+            </div>
             <div class="net-right">
               <b id="usedIg">0</b><span class="slash">/</span><input id="maxIg" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow dan Komen Instagram per jam" title="Maks Follow &amp; Maks Komen IG per jam (terpisah)" />
             </div>
@@ -649,14 +716,18 @@
           <div class="bar"><span id="barIg" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row" id="rowTt">
+        <div class="net-row" id="rowTt" data-net="tt">
           <div class="net-top">
-            <label class="net-left" title="Klik untuk aktif/nonaktifkan TikTok">
-              <input id="netTt" type="checkbox" checked />
-              <span class="net-dot" aria-hidden="true"></span>
-              <span class="net-name">TikTok</span>
-              <span class="sub-stat" id="subTt">F:0 · L:0 · C:0 · S:0</span>
-            </label>
+            <div class="net-left">
+              <label class="net-dot-btn" title="Klik titik untuk aktif/nonaktifkan TikTok">
+                <input id="netTt" type="checkbox" checked />
+                <span class="net-dot" aria-hidden="true"></span>
+              </label>
+              <button type="button" class="net-sel-btn" data-net="tt" title="Klik untuk atur jenis task TikTok">
+                <span class="net-name">TikTok</span>
+                <span class="sub-stat" id="subTt">F:0 · L:0 · C:0 · S:0</span>
+              </button>
+            </div>
             <div class="net-right">
               <b id="usedTt">0</b><span class="slash">/</span><input id="maxTt" class="max-inp" type="number" min="0" max="100" value="5" aria-label="Maks Follow dan Komen TikTok per jam" title="Maks Follow &amp; Maks Komen TikTok per jam (terpisah)" />
             </div>
@@ -664,14 +735,18 @@
           <div class="bar"><span id="barTt" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row" id="rowX">
+        <div class="net-row" id="rowX" data-net="x">
           <div class="net-top">
-            <label class="net-left" title="Klik untuk aktif/nonaktifkan X (Twitter)">
-              <input id="netX" type="checkbox" checked />
-              <span class="net-dot" aria-hidden="true"></span>
-              <span class="net-name">X (Twitter)</span>
-              <span class="sub-stat" id="subX">F:0 · L:0 · C:0</span>
-            </label>
+            <div class="net-left">
+              <label class="net-dot-btn" title="Klik titik untuk aktif/nonaktifkan X (Twitter)">
+                <input id="netX" type="checkbox" checked />
+                <span class="net-dot" aria-hidden="true"></span>
+              </label>
+              <button type="button" class="net-sel-btn" data-net="x" title="Klik untuk atur jenis task X (Twitter)">
+                <span class="net-name">X (Twitter)</span>
+                <span class="sub-stat" id="subX">F:0 · L:0 · C:0</span>
+              </button>
+            </div>
             <div class="net-right">
               <b id="usedX">0</b><span class="slash">/</span><input id="maxX" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow dan Reply X per jam" title="Maks Follow &amp; Maks Reply X per jam (terpisah)" />
             </div>
@@ -679,14 +754,18 @@
           <div class="bar"><span id="barX" style="width:0%"></span></div>
         </div>
 
-        <div class="net-row" id="rowSc">
+        <div class="net-row" id="rowSc" data-net="sc">
           <div class="net-top">
-            <label class="net-left" title="Klik untuk aktif/nonaktifkan SoundCloud">
-              <input id="netSc" type="checkbox" checked />
-              <span class="net-dot" aria-hidden="true"></span>
-              <span class="net-name">SoundCloud</span>
-              <span class="sub-stat" id="subSc">F:0 · L:0</span>
-            </label>
+            <div class="net-left">
+              <label class="net-dot-btn" title="Klik titik untuk aktif/nonaktifkan SoundCloud">
+                <input id="netSc" type="checkbox" checked />
+                <span class="net-dot" aria-hidden="true"></span>
+              </label>
+              <button type="button" class="net-sel-btn" data-net="sc" title="Klik untuk atur jenis task SoundCloud">
+                <span class="net-name">SoundCloud</span>
+                <span class="sub-stat" id="subSc">F:0 · L:0</span>
+              </button>
+            </div>
             <div class="net-right">
               <b id="usedSc">0</b><span class="slash">/</span><input id="maxSc" class="max-inp" type="number" min="0" max="100" value="10" aria-label="Maks Follow SoundCloud per jam" title="Maks Follow SoundCloud per jam" />
             </div>
@@ -697,11 +776,15 @@
     </section>
 
     <section class="panel">
+      <div class="panel-head">
+        <span id="selNetTitle" class="panel-head-title">Task: Instagram</span>
+        <span id="selNetState" class="panel-head-sub">Aktif</span>
+      </div>
       <div class="checks">
-        <label class="chk-item"><input id="chkFollow" type="checkbox" checked /> Follow</label>
-        <label class="chk-item"><input id="chkLike" type="checkbox" checked /> Like</label>
-        <label class="chk-item"><input id="chkComment" type="checkbox" checked /> Komen / Reply</label>
-        <label class="chk-item"><input id="chkShare" type="checkbox" checked /> Share</label>
+        <label class="chk-item" id="lblFollow"><input id="chkFollow" type="checkbox" checked /> Follow</label>
+        <label class="chk-item" id="lblLike"><input id="chkLike" type="checkbox" checked /> Like</label>
+        <label class="chk-item" id="lblComment"><input id="chkComment" type="checkbox" checked /> Komen / Reply</label>
+        <label class="chk-item" id="lblShare"><input id="chkShare" type="checkbox" checked /> Share</label>
         <label class="chk-item" title="Istirahat acak saat kuota Follow penuh &amp; tiap 1,5-2 jam aktif"><input id="chkRest" type="checkbox" checked /> Istirahat</label>
         <label class="chk-item"><input id="chkMin" type="checkbox" /> Min ($)</label>
       </div>
