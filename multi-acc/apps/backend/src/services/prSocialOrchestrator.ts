@@ -138,7 +138,7 @@ export class PrSocialOrchestrator {
       if (counts.followHour >= settings.followMaxPerHour) {
         return { eligible: false, reason: 'local_follow_hour_cap' };
       }
-      if (counts.followDay >= settings.followMaxPerDay) {
+      if (settings.followMaxPerDay > 0 && counts.followDay >= settings.followMaxPerDay) {
         return { eligible: false, reason: 'local_follow_day_cap' };
       }
     } else {
@@ -146,7 +146,7 @@ export class PrSocialOrchestrator {
       if (counts.likeHour >= settings.likeMaxPerHour) {
         return { eligible: false, reason: 'local_like_hour_cap' };
       }
-      if (counts.likeDay >= settings.likeMaxPerDay) {
+      if (settings.likeMaxPerDay > 0 && counts.likeDay >= settings.likeMaxPerDay) {
         return { eligible: false, reason: 'local_like_day_cap' };
       }
     }

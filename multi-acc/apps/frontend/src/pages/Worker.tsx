@@ -332,8 +332,9 @@ export function Worker() {
                     <label className="block text-muted mb-1.5">{t.worker.maxPerDay}</label>
                     <input
                       type="number"
-                      min={1}
-                      max={200}
+                      min={0}
+                      max={1000}
+                      title="0 = tanpa batas harian (ikut limit per jam)"
                       value={settings.followMaxPerDay}
                       onChange={(e) => updateField('followMaxPerDay', Number(e.target.value))}
                       className="rhythm-input font-mono text-sm"
@@ -393,8 +394,9 @@ export function Worker() {
                     <label className="block text-muted mb-1.5">{t.worker.maxPerDay}</label>
                     <input
                       type="number"
-                      min={1}
-                      max={300}
+                      min={0}
+                      max={1000}
+                      title="0 = tanpa batas harian (ikut limit per jam)"
                       value={settings.likeMaxPerDay}
                       onChange={(e) => updateField('likeMaxPerDay', Number(e.target.value))}
                       className="rhythm-input font-mono text-sm"
