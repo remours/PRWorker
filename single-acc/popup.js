@@ -54,19 +54,20 @@ $('themeBtn').addEventListener('click', async () => {
 
 $('brandLogo')?.addEventListener('error', e => { e.target.style.display = 'none'; });
 
-const NET_ORDER = ['ig', 'tt', 'x', 'sc'];
-const NET_LABELS = { ig: 'Instagram', tt: 'TikTok', x: 'X (Twitter)', sc: 'SoundCloud' };
+const NET_ORDER = ['ig', 'tt', 'x', 'sc', 'li'];
+const NET_LABELS = { ig: 'Instagram', tt: 'TikTok', x: 'X (Twitter)', sc: 'SoundCloud', li: 'LinkedIn' };
 const SEL_KEY = 'pr_aio_selected_net_v1';
 const DEFAULT_TYPES_BY_NET = {
   ig: { follow: true, like: true, comment: true, share: false },
   tt: { follow: true, like: true, comment: true, share: true },
   x:  { follow: true, like: true, comment: true, share: false },
-  sc: { follow: true, like: true, comment: false, share: false }
+  sc: { follow: true, like: true, comment: false, share: false },
+  li: { follow: true, like: false, comment: false, share: false }
 };
 
 let selectedNet = 'ig';
 let typesByNet = structuredClone(DEFAULT_TYPES_BY_NET);
-let lastNets = { ig: true, tt: true, x: true, sc: true };
+let lastNets = { ig: true, tt: true, x: true, sc: true, li: true };
 
 function renderSelectedNet() {
   for (const n of NET_ORDER) {
@@ -80,35 +81,39 @@ function renderSelectedNet() {
   $('selNetState').classList.toggle('is-off', !isOn);
 
   $('chkFollow').checked = !!nt.follow;
-  $('chkLike').checked = !!nt.like;
-  $('chkComment').checked = selectedNet === 'sc' ? false : !!nt.comment;
+  $('chkLike').checked = selectedNet === 'li' ? false : !!nt.like;
+  $('chkComment').checked = (selectedNet === 'sc' || selectedNet === 'li') ? false : !!nt.comment;
   $('chkShare').checked = selectedNet === 'tt' ? nt.share !== false : false;
 
-  $('lblComment').classList.toggle('hidden', selectedNet === 'sc');
+  $('lblLike').classList.toggle('hidden', selectedNet === 'li');
+  $('lblComment').classList.toggle('hidden', selectedNet === 'sc' || selectedNet === 'li');
   $('lblShare').classList.toggle('hidden', selectedNet !== 'tt');
 }
 
 function updateBar(netKey, counts, hourlyFollow, hourlyComment, maxVal, enabled) {
   const capKey = netKey.charAt(0).toUpperCase() + netKey.slice(1);
+  const noComm = netKey === 'sc' || netKey === 'li';
   const usedF = Number(hourlyFollow || 0);
-  const usedC = netKey === 'sc' ? 0 : Number(hourlyComment || 0);
+  const usedC = noComm ? 0 : Number(hourlyComment || 0);
   const limit = Math.max(0, Number(maxVal || 0));
   const commLimit = limit > 0 ? limit : 5;
   const usedEl = $(`used${capKey}`);
   usedEl.textContent = usedC > 0 ? `${usedF}\u2013${usedC}` : String(usedF);
-  usedEl.title = netKey === 'sc'
+  usedEl.title = noComm
     ? (limit > 0 ? `Follow jam ini: ${usedF}/${limit}` : 'Follow nonaktif (0)')
     : (limit > 0
         ? `Jam ini — Follow: ${usedF}/${limit} · Komen/Reply: ${usedC}/${limit}`
         : `Follow nonaktif (0) · Komen/Reply jam ini: ${usedC}/${commLimit}`);
-  $(`sub${capKey}`).textContent = netKey === 'sc'
-    ? `F:${counts?.follow || 0} · L:${counts?.like || 0}`
-    : netKey === 'tt'
-      ? `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0} · S:${counts?.share || 0}`
-      : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
+  $(`sub${capKey}`).textContent = netKey === 'li'
+    ? `F:${counts?.follow || 0}`
+    : netKey === 'sc'
+      ? `F:${counts?.follow || 0} · L:${counts?.like || 0}`
+      : netKey === 'tt'
+        ? `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0} · S:${counts?.share || 0}`
+        : `F:${counts?.follow || 0} · L:${counts?.like || 0} · C:${counts?.comment || 0}`;
   const pct = limit > 0
     ? Math.min(100, Math.round((Math.max(usedF, usedC) / limit) * 100))
-    : (netKey === 'sc' ? 0 : Math.min(100, Math.round((usedC / commLimit) * 100)));
+    : (noComm ? 0 : Math.min(100, Math.round((usedC / commLimit) * 100)));
   const barEl = $(`bar${capKey}`);
   barEl.style.width = `${pct}%`;
   barEl.classList.toggle('warn', pct >= 80);
@@ -127,7 +132,8 @@ function render(st) {
     ig: !!st.prefs.networks.ig,
     tt: !!st.prefs.networks.tt,
     x:  !!st.prefs.networks.x,
-    sc: !!st.prefs.networks.sc
+    sc: !!st.prefs.networks.sc,
+    li: st.prefs.networks.li !== false
   };
   if (st.prefs.typesByNet) {
     for (const n of NET_ORDER) {
@@ -139,11 +145,13 @@ function render(st) {
   $('netTt').checked = lastNets.tt;
   $('netX').checked  = lastNets.x;
   $('netSc').checked = lastNets.sc;
+  $('netLi').checked = lastNets.li;
 
   $('maxIg').value = st.prefs.followHourlyMax.ig;
   $('maxTt').value = st.prefs.followHourlyMax.tt;
   $('maxX').value  = st.prefs.followHourlyMax.x;
   $('maxSc').value = st.prefs.followHourlyMax.sc;
+  $('maxLi').value = st.prefs.followHourlyMax.li ?? 10;
 
   renderSelectedNet();
   $('chkRest').checked    = st.prefs.smartRest !== false;
@@ -154,12 +162,13 @@ function render(st) {
   $('delayMax').value     = st.prefs.delayMaxSec;
 
   const c = st.stats.counts;
-  const hf = st.hourlyFollowUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
-  const hc = st.hourlyCommentUsed || { ig: 0, tt: 0, x: 0, sc: 0 };
-  updateBar('ig', c.ig, hf.ig, hc.ig, st.prefs.followHourlyMax.ig, !!st.prefs.networks.ig);
-  updateBar('tt', c.tt, hf.tt, hc.tt, st.prefs.followHourlyMax.tt, !!st.prefs.networks.tt);
-  updateBar('x',  c.x,  hf.x,  hc.x,  st.prefs.followHourlyMax.x,  !!st.prefs.networks.x);
-  updateBar('sc', c.sc, hf.sc, hc.sc, st.prefs.followHourlyMax.sc, !!st.prefs.networks.sc);
+  const hf = st.hourlyFollowUsed || { ig: 0, tt: 0, x: 0, sc: 0, li: 0 };
+  const hc = st.hourlyCommentUsed || { ig: 0, tt: 0, x: 0, sc: 0, li: 0 };
+  updateBar('ig', c.ig, hf.ig, hc.ig, st.prefs.followHourlyMax.ig, lastNets.ig);
+  updateBar('tt', c.tt, hf.tt, hc.tt, st.prefs.followHourlyMax.tt, lastNets.tt);
+  updateBar('x',  c.x,  hf.x,  hc.x,  st.prefs.followHourlyMax.x,  lastNets.x);
+  updateBar('sc', c.sc, hf.sc, hc.sc, st.prefs.followHourlyMax.sc, lastNets.sc);
+  updateBar('li', c.li, hf.li, hc.li, st.prefs.followHourlyMax.li ?? 10, lastNets.li);
 
   $('earnLine').textContent = `Tercatat hari ini: $${((st.stats.earnedMicro || 0) / 10000).toFixed(4)}`;
   $('statusLine').textContent = st.statusText || '';
@@ -190,15 +199,16 @@ async function savePrefs() {
 
   typesByNet[selectedNet] = {
     follow: $('chkFollow').checked,
-    like: $('chkLike').checked,
-    comment: selectedNet === 'sc' ? false : $('chkComment').checked,
+    like: selectedNet === 'li' ? false : $('chkLike').checked,
+    comment: (selectedNet === 'sc' || selectedNet === 'li') ? false : $('chkComment').checked,
     share: selectedNet === 'tt' ? $('chkShare').checked : false
   };
   lastNets = {
     ig: $('netIg').checked,
     tt: $('netTt').checked,
     x:  $('netX').checked,
-    sc: $('netSc').checked
+    sc: $('netSc').checked,
+    li: $('netLi').checked
   };
   const prefs = {
     networks: { ...lastNets },
@@ -208,7 +218,8 @@ async function savePrefs() {
       ig: Math.max(0, parseInt($('maxIg').value || '10', 10)),
       tt: Math.max(0, parseInt($('maxTt').value || '5', 10)),
       x:  Math.max(0, parseInt($('maxX').value  || '10', 10)),
-      sc: Math.max(0, parseInt($('maxSc').value || '10', 10))
+      sc: Math.max(0, parseInt($('maxSc').value || '10', 10)),
+      li: Math.max(0, parseInt($('maxLi').value || '10', 10))
     },
     minEnabled: $('chkMin').checked,
     smartRest: $('chkRest').checked,
@@ -230,7 +241,7 @@ document.querySelectorAll('.net-sel-btn').forEach(btn => {
   });
 });
 
-['netIg', 'netTt', 'netX', 'netSc', 'maxIg', 'maxTt', 'maxX', 'maxSc', 'chkFollow', 'chkLike', 'chkComment', 'chkShare', 'chkRest', 'chkMin', 'minVal', 'delayMin', 'delayMax']
+['netIg', 'netTt', 'netX', 'netSc', 'netLi', 'maxIg', 'maxTt', 'maxX', 'maxSc', 'maxLi', 'chkFollow', 'chkLike', 'chkComment', 'chkShare', 'chkRest', 'chkMin', 'minVal', 'delayMin', 'delayMax']
   .forEach(id => $(id).addEventListener('change', savePrefs));
 
 $('startBtn').addEventListener('click', async () => {

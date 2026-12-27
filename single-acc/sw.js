@@ -3,22 +3,23 @@ import { PLATFORM_ACTIONS } from './platforms.js';
 
 const STORAGE_KEY = 'pr_aio_state_v1';
 const PR_URL = 'https://pr.social/tasks';
-const NET_ORDER = ['ig', 'tt', 'x', 'sc'];
-const NET_LABELS = { ig: 'Instagram', tt: 'TikTok', x: 'X', sc: 'SoundCloud' };
+const NET_ORDER = ['ig', 'tt', 'x', 'sc', 'li'];
+const NET_LABELS = { ig: 'Instagram', tt: 'TikTok', x: 'X', sc: 'SoundCloud', li: 'LinkedIn' };
 const HOUR_MS = 60 * 60 * 1000;
 
 const DEFAULT_TYPES_BY_NET = {
   ig: { follow: true, like: true, comment: true, share: false },
   tt: { follow: true, like: true, comment: true, share: true },
   x:  { follow: true, like: true, comment: true, share: false },
-  sc: { follow: true, like: true, comment: false, share: false }
+  sc: { follow: true, like: true, comment: false, share: false },
+  li: { follow: true, like: false, comment: false, share: false }
 };
 
 const DEFAULT_PREFS = {
-  networks: { ig: true, tt: true, x: true, sc: true },
+  networks: { ig: true, tt: true, x: true, sc: true, li: true },
   types: { follow: true, like: true, comment: true, share: true },
   typesByNet: DEFAULT_TYPES_BY_NET,
-  followHourlyMax: { ig: 10, tt: 5, x: 10, sc: 10 },
+  followHourlyMax: { ig: 10, tt: 5, x: 10, sc: 10, li: 10 },
   minEnabled: false,
   minValue: 0.001,
   delayMinSec: 7,
@@ -69,6 +70,7 @@ async function getStore() {
     const base = { ...DEFAULT_TYPES_BY_NET[k], ...legacyTypes, ...(p.typesByNet?.[k] || {}) };
     if (k === 'sc') base.comment = false;
     if (k !== 'tt') base.share = false;
+    if (k === 'li') { base.like = false; base.comment = false; base.share = false; }
     typesByNet[k] = base;
   }
   const prefs = {
@@ -368,8 +370,8 @@ async function mainLoop(myRunId) {
           const nt = netTypes(prefs, n);
           const allow = {
             follow: !!nt.follow && m > 0 && uF < m && Date.now() >= (cooldowns[n] || 0),
-            like: !!nt.like,
-            comment: n === 'sc' ? false : (!!nt.comment && uC < commMax),
+            like: n === 'li' ? false : !!nt.like,
+            comment: (n === 'sc' || n === 'li') ? false : (!!nt.comment && uC < commMax),
             share: n === 'tt' && nt.share !== false
           };
           allowedByNet[n] = allow;
@@ -476,10 +478,11 @@ async function mainLoop(myRunId) {
           }
 
           if (!pick || (pick.status !== 'selected' && pick.status !== 'has_in_progress')) {
+            const noComm = targetNet === 'sc' || targetNet === 'li';
             const note = pick?.status === 'skipped_all'
               ? ' (task tersisa sudah di-skip)'
-              : ((!followAllowed && !!tNt.follow) || (targetNet !== 'sc' && !!tNt.comment && hrCommUsed >= hrCommMax)
-                  ? ` (jam ini F:${hrMax > 0 ? `${hrUsed}/${hrMax}` : 'OFF'}${targetNet === 'sc' ? '' : ` C:${hrCommUsed}/${hrCommMax}`})`
+              : ((!followAllowed && !!tNt.follow) || (!noComm && !!tNt.comment && hrCommUsed >= hrCommMax)
+                  ? ` (jam ini F:${hrMax > 0 ? `${hrUsed}/${hrMax}` : 'OFF'}${noComm ? '' : ` C:${hrCommUsed}/${hrCommMax}`})`
                   : '');
             await addLog(targetNet, `Tidak ada task cocok di ${NET_LABELS[targetNet]}${note} [net: ${selRes}, filter: ${fRes}], geser...`);
             netIdx++; emptySweeps++;
@@ -816,7 +819,8 @@ async function mainLoop(myRunId) {
         const hrCommNow = (latest.commentTs[targetNet] || []).length;
         const hrCap = latest.prefs.followHourlyMax[targetNet];
         const hrCommCap = hrCap > 0 ? hrCap : 5;
-        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Jam ini F:${hrCap > 0 ? `${hrNow}/${hrCap}` : 'OFF'}${targetNet === 'sc' ? '' : ` C:${hrCommNow}/${hrCommCap}`}`);
+        const noComm = targetNet === 'sc' || targetNet === 'li';
+        await addLog(targetNet, `Sukses ${taskType.toUpperCase()} (+$${rewardUsd.toFixed(4)}) | Jam ini F:${hrCap > 0 ? `${hrNow}/${hrCap}` : 'OFF'}${noComm ? '' : ` C:${hrCommNow}/${hrCommCap}`}`);
 
         if (latest.prefs.smartRest !== false) {
           const followBlocked = !!netTypes(latest.prefs, targetNet).follow && hrCap > 0 && (hrNow >= hrCap || Date.now() < (latest.cooldowns[targetNet] || 0));

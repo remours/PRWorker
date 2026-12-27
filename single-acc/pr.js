@@ -54,14 +54,14 @@ export async function prPage(op, ...args) {
   };
   const waitGone = (rx, ms) => waitUntil(() => !panels().some(el => rx.test(el.innerText || '')), ms);
 
-  const NET_RX = { all: /\ball\s*networks?\b|\bsemua\s*jaringan\b/i, ig: /\binstagram\b/i, tt: /\btiktok\b/i, x: /\b(?:twitter|x)\b/i, sc: /\bsoundcloud\b/i };
+  const NET_RX = { all: /\ball\s*networks?\b|\bsemua\s*jaringan\b/i, ig: /\binstagram\b/i, tt: /\btiktok\b/i, x: /\b(?:twitter|x)\b/i, sc: /\bsoundcloud\b/i, li: /\blinkedin\b/i };
   const TYPE_RX = {
     follow: /\b(?:follows?|ikuti|mengikuti)\b/i,
     like: /\b(?:likes?|suka|menyukai)\b/i,
     comment: /\b(?:comments?|repl(?:y|ies)|reposts?|retweets?|komentar|balas)\b/i,
     share: /\b(?:shares?|bagikan)\b/i
   };
-  const netOf = s => /\binstagram\b/i.test(s) ? 'ig' : /\btiktok\b/i.test(s) ? 'tt' : /\bsoundcloud\b/i.test(s) ? 'sc' : /\b(?:twitter|x)\b/i.test(s) ? 'x' : null;
+  const netOf = s => /\binstagram\b/i.test(s) ? 'ig' : /\btiktok\b/i.test(s) ? 'tt' : /\bsoundcloud\b/i.test(s) ? 'sc' : /\blinkedin\b/i.test(s) ? 'li' : /\b(?:twitter|x)\b/i.test(s) ? 'x' : null;
   const typeOf = s =>
     /\b(?:comments?|repl(?:y|ies)|balas|repost|retweet|komentar)\b/i.test(s) ? 'comment'
     : /\b(?:shares?|bagikan)\b/i.test(s) && !/\b(?:follow|ikuti|like|suka)\b/i.test(s) ? 'share'
@@ -460,12 +460,13 @@ export async function prPage(op, ...args) {
         || ps.find(el => SCOPE_RX.test(el.innerText || ''))
         || ps.sort((a, b) => (b.innerText || '').length - (a.innerText || '').length)[0]
         || document.body;
-      const HOST_RX = { ig: /(?:^|\.)instagram\.com$/i, tt: /(?:^|\.)tiktok\.com$/i, x: /(?:^|\.)(?:x|twitter)\.com$/i, sc: /(?:^|\.)soundcloud\.com$/i };
+      const HOST_RX = { ig: /(?:^|\.)instagram\.com$/i, tt: /(?:^|\.)tiktok\.com$/i, x: /(?:^|\.)(?:x|twitter)\.com$/i, sc: /(?:^|\.)soundcloud\.com$/i, li: /(?:^|\.)linkedin\.com$/i };
       const URL_RX = {
         ig: /https?:\/\/(?:www\.)?instagram\.com\/[^\s"'<>]+/i,
         tt: /https?:\/\/(?:www\.|vt\.|vm\.|m\.)?tiktok\.com\/[^\s"'<>]+/i,
         x: /https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[^\s"'<>]+/i,
-        sc: /https?:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\/[^\s"'<>]+/i
+        sc: /https?:\/\/(?:www\.|m\.|on\.)?soundcloud\.com\/[^\s"'<>]+/i,
+        li: /https?:\/\/(?:www\.)?linkedin\.com\/[^\s"'<>]+/i
       };
       const BAD_SEG = new Set(['explore', 'live', 'login', 'signup', 'legal', 'about', 'privacy', 'terms', 'i', 'home', 'direct', 'accounts', 'discover', 'feed', 'upload', 'signin', 'pages']);
       const isValid = href => {
@@ -495,7 +496,7 @@ export async function prPage(op, ...args) {
         all('button, svg, [role="button"], style, script', c).forEach(n => n.remove());
         return (c.textContent || '').replace(/\s+/g, ' ').trim();
       };
-      const isUrlish = t => /https?:\/\//i.test(t) || /(?:instagram|tiktok|twitter|x|soundcloud)\.com\//i.test(t);
+      const isUrlish = t => /https?:\/\//i.test(t) || /(?:instagram|tiktok|twitter|x|soundcloud|linkedin)\.com\//i.test(t);
       const HELP_RX = /you get the text after you start\.?|post it exactly as written\.?|it will be checked\.?|posting persis seperti yang tertulis\.?|tap to copy|click to copy|copied!?/gi;
       const STEP_RX = /open the post|open the profile|paste the comment|add a screenshot|drop the screenshot/i;
       let commentText = '';
@@ -531,7 +532,7 @@ export async function prPage(op, ...args) {
 
     clickTarget(netKey) {
       const scope = rightPanel(SCOPE_RX) || document.body;
-      const DOM_RX = { ig: /instagram\.com\//i, tt: /(?:vt\.|vm\.|m\.|www\.)?tiktok\.com\//i, x: /(?:x|twitter)\.com\//i, sc: /(?:on\.|m\.|www\.)?soundcloud\.(?:com\/|c)/i };
+      const DOM_RX = { ig: /instagram\.com\//i, tt: /(?:vt\.|vm\.|m\.|www\.)?tiktok\.com\//i, x: /(?:x|twitter)\.com\//i, sc: /(?:on\.|m\.|www\.)?soundcloud\.(?:com\/|c)/i, li: /linkedin\.com\//i };
       const anchor = all('a[href]', scope).find(a => DOM_RX[netKey].test(a.href || ''));
       if (anchor) { click(anchor); return 'anchor'; }
 

@@ -2,7 +2,7 @@
     "manifest_version":  3,
     "name":  "Auto Task",
     "short_name":  "Auto Task",
-    "description":  "Bot otomatis untuk task PR.Social di Instagram, TikTok, X (Twitter), dan SoundCloud.",
+    "description":  "Bot otomatis untuk task PR.Social di Instagram, TikTok, X (Twitter), SoundCloud, dan LinkedIn.",
     "version":  "1.0.1",
     "minimum_chrome_version":  "116",
     "icons":  {
@@ -51,6 +51,8 @@
                              "https://www.soundcloud.com/*",
                              "https://m.soundcloud.com/*",
                              "https://on.soundcloud.com/*",
+                             "https://www.linkedin.com/*",
+                             "https://linkedin.com/*",
                              "\u003call_urls\u003e"
                          ]
 }

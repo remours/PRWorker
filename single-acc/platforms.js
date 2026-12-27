@@ -1293,4 +1293,132 @@ async function scPage(op, ...args) {
   catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
 }
 
-export const PLATFORM_ACTIONS = { ig: igPage, tt: ttPage, x: xPage, sc: scPage };
+async function liPage(op, ...args) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const txt = el => (el?.innerText || el?.textContent || '').replace(/[\s\u00A0]+/g, ' ').trim();
+  const cleanTxt = el => txt(el).replace(/^[+\u2713\u2714\u2611\s]+/, '').trim();
+  const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const rect = el => el.getBoundingClientRect();
+  const isVis = el => { if (!el || !el.isConnected) return false; const r = rect(el); return r.width > 0 && r.height > 0; };
+  const body = () => document.body?.innerText || '';
+
+  const GONE_RX = /(this page doesn['\u2019]?t exist|page not found|profile (?:is )?not available|sorry,?\s*this page isn['\u2019]?t available|halaman ini tidak ada|halaman tidak ditemukan)/i;
+  const FOLLOW_RX = /^(?:follow|ikuti)$/i;
+  const DONE_RX = /^(?:following|mengikuti)$/i;
+
+  const isBlocked = () => {
+    if (/\/(?:login|uas\/login|authwall|checkpoint\/challenge)/i.test(location.pathname)) return true;
+    if (/security verification|let['\u2019]?s do a quick security check|sign in to linkedin|join linkedin/i.test(body()) && !document.querySelector('main')) return true;
+    return false;
+  };
+
+  const humanClick = el => {
+    if (!el) return;
+    const r = rect(el);
+    if (r.top < 0 || r.bottom > innerHeight) {
+      try { el.scrollIntoView({ behavior: 'instant', block: 'center' }); } catch {}
+    }
+    const r2 = rect(el);
+    const o = { bubbles: true, cancelable: true, view: window, button: 0, clientX: Math.round(r2.left + r2.width / 2), clientY: Math.round(r2.top + r2.height / 2) };
+    try { ['pointerover', 'pointerdown', 'pointerup'].forEach(ev => el.dispatchEvent(new PointerEvent(ev, o))); } catch {}
+    ['mouseover', 'mousedown', 'mouseup'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, o)));
+    if (typeof el.click === 'function') el.click();
+    else el.dispatchEvent(new MouseEvent('click', o));
+  };
+
+  // Hanya ambil tombol di kartu profil utama (<main>, kiri-atas), hindari "More profiles for you" di <aside> / kanan
+  const inHeroArea = el => {
+    if (!isVis(el) || el.closest('aside, header, footer, [class*="aside" i], [class*="sidebar" i], [class*="pymk" i], [class*="browsemap" i]')) return false;
+    const r = rect(el);
+    return r.top >= 40 && r.top <= 760 && r.left >= 0 && r.left <= innerWidth * 0.68 && r.width >= 50 && r.height >= 24 && r.height <= 64;
+  };
+
+  const isFollowedBtn = btn => {
+    if (!btn) return false;
+    if (DONE_RX.test(cleanTxt(btn))) return true;
+    if (btn.getAttribute('aria-pressed') === 'true') return true;
+    const aria = (btn.getAttribute('aria-label') || '').trim();
+    return /\bunfollow\b|^following\b|\bberhenti\s+mengikuti\b/i.test(aria);
+  };
+
+  const isFollowBtn = btn => {
+    if (!btn || isFollowedBtn(btn)) return false;
+    if (FOLLOW_RX.test(cleanTxt(btn))) return true;
+    const aria = (btn.getAttribute('aria-label') || '').trim();
+    return /^(?:follow|ikuti)\s+\S/i.test(aria) && !/unfollow|following|people|profiles/i.test(aria);
+  };
+
+  const findHeroBtn = pred => {
+    const root = document.querySelector('main') || document.body;
+    const btns = all('button, [role="button"]', root).filter(b => inHeroArea(b) && pred(b));
+    // Urutkan dari paling atas (hero utama selalu di atas rekomendasi "People who follow...")
+    return btns.sort((a, b) => rect(a).top - rect(b).top)[0] || null;
+  };
+
+  const findMoreBtn = () => {
+    const root = document.querySelector('main') || document.body;
+    return all('button, [role="button"]', root)
+      .filter(b => inHeroArea(b) && (/^(?:more|lainnya)$/i.test(cleanTxt(b)) || /^more\s+actions$/i.test((b.getAttribute('aria-label') || '').trim())))
+      .sort((a, b) => rect(a).top - rect(b).top)[0] || null;
+  };
+
+  const ops = {
+    ready() {
+      if (isBlocked()) return 'limit';
+      if (findHeroBtn(b => isFollowBtn(b) || isFollowedBtn(b)) || findMoreBtn()) return 'ready';
+      return GONE_RX.test(body()) ? 'invalid' : null;
+    },
+
+    async follow() {
+      if (isBlocked()) return 'rate_limited';
+      let btn = null;
+      for (const end = Date.now() + 7000; !btn && Date.now() < end;) {
+        btn = findHeroBtn(b => isFollowBtn(b) || isFollowedBtn(b));
+        if (!btn) await sleep(350);
+      }
+
+      // Fallback bila tombol Follow tersembunyi di dalam menu "More" (beberapa profil LinkedIn)
+      if (!btn) {
+        const more = findMoreBtn();
+        if (more) {
+          humanClick(more);
+          await sleep(500);
+          const item = all('[role="menu"] [role="menuitem"], [role="menu"] div[role="button"], .artdeco-dropdown__content [role="button"]')
+            .find(el => isVis(el) && /^(?:follow|unfollow|following|ikuti|mengikuti)\b/i.test(cleanTxt(el)));
+          if (item) {
+            if (/^(?:unfollow|following|mengikuti)\b/i.test(cleanTxt(item))) return 'already';
+            humanClick(item);
+            await sleep(1200);
+            if (isBlocked()) return 'rate_limited';
+            if (findHeroBtn(isFollowedBtn)) return 'followed';
+            return 'followed';
+          }
+        }
+        return GONE_RX.test(body()) ? 'invalid_link' : 'button_not_found';
+      }
+
+      if (isFollowedBtn(btn)) return 'already';
+      humanClick(btn);
+
+      let okAt = 0;
+      for (let i = 0; i < 25; i++) {
+        await sleep(300);
+        if (isBlocked()) return 'rate_limited';
+        const cur = findHeroBtn(b => isFollowedBtn(b));
+        if (cur) {
+          if (!okAt) okAt = Date.now();
+          else if (Date.now() - okAt >= 1000) return 'followed';
+        } else okAt = 0;
+      }
+      return 'follow_unconfirmed';
+    },
+
+    async like() { return 'unsupported'; },
+    async comment() { return 'unsupported'; }
+  };
+
+  try { return await ops[op](...args); }
+  catch (e) { return op === 'ready' ? null : 'error:' + (e?.message || e); }
+}
+
+export const PLATFORM_ACTIONS = { ig: igPage, tt: ttPage, x: xPage, sc: scPage, li: liPage };
