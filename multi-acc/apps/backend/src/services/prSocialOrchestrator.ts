@@ -135,7 +135,7 @@ export class PrSocialOrchestrator {
     // Local rolling quota checks
     if (action === 'follow') {
       if (!settings.followEnabled) return { eligible: false, reason: 'follow_disabled' };
-      if (counts.followHour >= settings.followMaxPerHour) {
+      if (settings.followMaxPerHour > 0 && counts.followHour >= settings.followMaxPerHour) {
         return { eligible: false, reason: 'local_follow_hour_cap' };
       }
       if (settings.followMaxPerDay > 0 && counts.followDay >= settings.followMaxPerDay) {
@@ -143,7 +143,7 @@ export class PrSocialOrchestrator {
       }
     } else {
       if (!settings.likeEnabled) return { eligible: false, reason: 'like_disabled' };
-      if (counts.likeHour >= settings.likeMaxPerHour) {
+      if (settings.likeMaxPerHour > 0 && counts.likeHour >= settings.likeMaxPerHour) {
         return { eligible: false, reason: 'local_like_hour_cap' };
       }
       if (settings.likeMaxPerDay > 0 && counts.likeDay >= settings.likeMaxPerDay) {

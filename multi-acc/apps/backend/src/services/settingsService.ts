@@ -80,10 +80,12 @@ export class SettingsService {
   }
 
   private static normalize(s: WorkerOperationalSettings): WorkerOperationalSettings {
-    const followMaxPerHour = Math.min(20, Math.max(1, Math.round(s.followMaxPerHour)));
+    const rawFollowHour = Math.round(s.followMaxPerHour);
+    const followMaxPerHour = rawFollowHour <= 0 ? 0 : Math.min(100, rawFollowHour);
     const rawFollowDay = Math.round(s.followMaxPerDay);
     const followMaxPerDay = rawFollowDay <= 0 ? 0 : Math.min(1000, Math.max(followMaxPerHour, rawFollowDay));
-    const likeMaxPerHour = Math.min(30, Math.max(1, Math.round(s.likeMaxPerHour)));
+    const rawLikeHour = Math.round(s.likeMaxPerHour);
+    const likeMaxPerHour = rawLikeHour <= 0 ? 0 : Math.min(150, rawLikeHour);
     const rawLikeDay = Math.round(s.likeMaxPerDay);
     const likeMaxPerDay = rawLikeDay <= 0 ? 0 : Math.min(1000, Math.max(likeMaxPerHour, rawLikeDay));
 
